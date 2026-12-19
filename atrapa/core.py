@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QStandardPath
 
 APP = "Atrapa"
 VERSION = "2.5"
-REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
+REPO = "Adamoide/Atrapa"          # donde se publican las versiones
 RUNTIME = 1                       # sube solo cuando cambian Python, Qt o ffmpeg: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
 # Código del formulario de Formspree que recibe las opiniones. Vacío: no se pregunta nada al desinstalar.
