@@ -4,7 +4,7 @@ Descarga vídeos y música de YouTube, TikTok, Instagram y muchos más sitios. G
 
 Programa gratuito para Windows que descarga vídeos y música de Internet. Está en español y no tiene anuncios ni versión de pago.
 
-## Qué puedes hacer
+·Qué puedes hacer·
 
 - Descargar vídeos, listas y canales en la calidad que elijas
 - Guardar solo el audio en MP3 y otros formatos
