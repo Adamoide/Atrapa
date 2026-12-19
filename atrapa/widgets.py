@@ -7,12 +7,13 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from PySide6.QtWidgets import *
 from . import core, style
 from .core import fmt_size, fmt_time
+from .idioma import tr, trf, LANG
 
-BITRATES = [("320 kbps", "320"), ("256 kbps", "256"), ("192 kbps", "192"), ("128 kbps", "128")]
-QUALITIES = [("Máxima disponible", "max"), ("4K (2160p)", "2160"), ("2K (1440p)", "1440"), ("Full HD (1080p)", "1080"),
-             ("HD (720p)", "720"), ("480p", "480"), ("360p", "360")]
-STATUS = {"espera": "En cola", "programada": "Programada", "activa": "Descargando", "pausada": "En pausa",
-          "lista": "Completada", "error": "Con error"}
+BITRATES = [(tr('320 kbps'), "320"), (tr('256 kbps'), "256"), (tr('192 kbps'), "192"), (tr('128 kbps'), "128")]
+QUALITIES = [(tr('Máxima disponible'), "max"), ("4K (2160p)", "2160"), ("2K (1440p)", "1440"), (tr('Full HD (1080p)'), "1080"),
+             (tr('HD (720p)'), "720"), ("480p", "480"), ("360p", "360")]
+STATUS = {"espera": tr('En cola'), "programada": tr('Programada'), "activa": tr('Descargando'), "pausada": tr('En pausa'),
+          "lista": tr('Completada'), "error": tr('Con error')}
 
 
 # ---------- piezas ----------
@@ -178,11 +179,11 @@ class Options(QWidget):
     def __init__(self, s):
         super().__init__()
         self.s = s
-        self.mode = combo([("Vídeo", "video"), ("Audio", "audio")], s["last_mode"])
+        self.mode = combo([(tr('Vídeo'), "video"), (tr('Audio'), "audio")], s["last_mode"])
         self.quality = combo(QUALITIES, s["last_quality"])
         self.rate = combo(BITRATES, s["last_rate"])
         self.format = QComboBox()
-        self.subs = QCheckBox("Subtítulos")
+        self.subs = QCheckBox(tr('Subtítulos'))
         self.subs.setChecked(s["subs"])
         self.setLayout(row(self.mode, self.format, self.quality, self.rate))
         self.mode.currentIndexChanged.connect(self.sync)
@@ -217,7 +218,7 @@ class Options(QWidget):
     def summary(self):
         mode, fmt, q = self.current()
         if mode == "video":
-            return f"{fmt.upper()} {'máxima' if q == 'max' else q + 'p'}"
+            return f"{fmt.upper()} {tr('máxima') if q == 'max' else q + 'p'}"
         return fmt.upper() + (f" {q} kbps" if fmt in ("mp3", "m4a", "opus") else "")
 
     def value(self):

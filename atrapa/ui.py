@@ -8,6 +8,11 @@ from .settings import Goodbye, SettingsPage
 from .updater import Updater
 
 
+SIDE_WIDE, SIDE_NARROW = 212, 68     # ancho de la barra lateral, normal y solo iconos
+COMPACT_BELOW = 1180                 # por debajo de este ancho de ventana se compacta
+COMPACT_MIN = 960                    # ancho mínimo de la ventana (ya con la barra compacta)
+
+
 class Player(QDialog):
     def __init__(self, files, parent):
         super().__init__(parent)
@@ -22,8 +27,8 @@ class Player(QDialog):
         self.p.setVideoOutput(self.vid)
         self.slider, self.t = QSlider(Qt.Horizontal), label("0:00", "dim")
         self.slider.sliderMoved.connect(self.p.setPosition)
-        self.play = button("Pausa", self.toggle, True)
-        self.ab = button("Bucle A-B", self.loop, tip="Primer clic: principio. Segundo: final. Tercero: quitar.")
+        self.play = button(tr('Pausa'), self.toggle, True)
+        self.ab = button(tr('Bucle A-B'), self.loop, tip=tr('Primer clic: principio. Segundo: final. Tercero: quitar.'))
         self.speed = combo([(f"{x}×".replace(".", ","), x) for x in (.5, .75, 1.0, 1.25, 1.5, 2.0)], 1.0)
         self.speed.currentIndexChanged.connect(lambda *_: self.p.setPlaybackRate(self.speed.currentData()))
         vol = QSlider(Qt.Horizontal, maximum=100, value=80)
@@ -36,15 +41,15 @@ class Player(QDialog):
         v.addWidget(self.vid, 1)
         v.addWidget(self.err)
         v.addLayout(row(self.slider, self.t))
-        prev, nxt = button("Anterior", lambda: self.go(-1)), button("Siguiente", lambda: self.go(1))
-        v.addLayout(row(self.play, prev, nxt, self.ab, self.speed, None, button("Pantalla completa", self.full), label("Volumen"), vol))
+        prev, nxt = button(tr('Anterior'), lambda: self.go(-1)), button(tr('Siguiente'), lambda: self.go(1))
+        v.addLayout(row(self.play, prev, nxt, self.ab, self.speed, None, button(tr('Pantalla completa'), self.full), label(tr('Volumen')), vol))
         for b in (prev, nxt):
             b.setVisible(len(files) > 1)
         self.p.positionChanged.connect(self.tick)
         self.p.durationChanged.connect(self.slider.setMaximum)
-        self.p.playbackStateChanged.connect(lambda s: self.play.setText("Pausa" if s == QMediaPlayer.PlayingState else "Reproducir"))
+        self.p.playbackStateChanged.connect(lambda s: self.play.setText(tr('Pausa') if s == QMediaPlayer.PlayingState else tr('Reproducir')))
         self.p.mediaStatusChanged.connect(lambda s: s == QMediaPlayer.EndOfMedia and self.n + 1 < len(self.files) and self.go(1))
-        self.p.errorOccurred.connect(lambda *_: self.err.setText("No puedo reproducir este archivo aquí. Ábrelo con tu programa habitual."))
+        self.p.errorOccurred.connect(lambda *_: self.err.setText(tr('No puedo reproducir este archivo aquí. Ábrelo con tu programa habitual.')))
         for key, f in ((Qt.Key_Space, self.toggle), (Qt.Key_Left, lambda: self.p.setPosition(max(0, self.p.position() - 5000))),
                        (Qt.Key_Right, lambda: self.p.setPosition(self.p.position() + 5000)), (Qt.Key_F, self.full)):
             QShortcut(QKeySequence(key), self, f)
@@ -53,7 +58,7 @@ class Player(QDialog):
     def go(self, d):
         self.n = (self.n + d) % len(self.files)
         self.a = self.b = None
-        self.ab.setText("Bucle A-B")
+        self.ab.setText(tr('Bucle A-B'))
         self.err.clear()
         self.setWindowTitle(Path(self.files[self.n]).stem)
         self.p.setSource(QUrl.fromLocalFile(self.files[self.n]))
@@ -69,13 +74,13 @@ class Player(QDialog):
         x = self.p.position()
         if self.a is None:
             self.a = x
-            self.ab.setText("Marcar final")
+            self.ab.setText(tr('Marcar final'))
         elif self.b is None and x > self.a:
             self.b = x
-            self.ab.setText("Quitar bucle")
+            self.ab.setText(tr('Quitar bucle'))
         else:
             self.a = self.b = None
-            self.ab.setText("Bucle A-B")
+            self.ab.setText(tr('Bucle A-B'))
 
     def tick(self, x):
         if self.b is not None and x >= self.b:
@@ -103,34 +108,34 @@ class Player(QDialog):
 # ---------- Estudio ----------
 class Studio(Page):
     def __init__(self, app):
-        super().__init__(app, "Estudio", "Convierte, recorta, comprime o extrae el audio. Arrastra archivos aquí; los originales no se tocan.")
+        super().__init__(app, tr('Estudio'), tr('Convierte, recorta, comprime o extrae el audio. Arrastra archivos aquí; los originales no se tocan.'))
         self.c = core.Converter()
         self.files, self.reserved = [], set()
         self.setAcceptDrops(True)
-        self.v.addLayout(row(button("Añadir archivos", self.pick), button("Vaciar lista", self.clear), None))
-        self.tree = tree(["Archivo", "Estado"], [330])
+        self.v.addLayout(row(button(tr('Añadir archivos'), self.pick), button(tr('Vaciar lista'), self.clear), None))
+        self.tree = tree([tr('Archivo'), tr('Estado')], [330])
         self.tree.itemDoubleClicked.connect(self.open)
         self.v.addWidget(self.tree, 1)
         f, v = card()
-        self.preset = combo([(k, k) for k in core.PRESETS])
-        self.height = combo([("Resolución original", 0), ("1080p", 1080), ("720p", 720), ("480p", 480), ("360p", 360)])
-        self.quality = combo([("Calidad alta", 18), ("Calidad normal", 23), ("Archivo pequeño", 28), ("Muy pequeño", 33)], 23)
-        self.rotate = combo([("Sin girar", 0), ("Girar 90° a la derecha", 90), ("Girar 180°", 180), ("Girar 90° a la izquierda", 270)])
-        self.speed = combo([("Velocidad normal", 1.0), ("0,5×", .5), ("0,75×", .75), ("1,25×", 1.25), ("1,5×", 1.5), ("2×", 2.0)], 1.0)
-        self.start, self.end = QLineEdit(placeholderText="Desde 0:00"), QLineEdit(placeholderText="Hasta el final")
+        self.preset = combo([(tr(k), k) for k in core.PRESETS])
+        self.height = combo([(tr('Resolución original'), 0), ("1080p", 1080), ("720p", 720), ("480p", 480), ("360p", 360)])
+        self.quality = combo([(tr('Calidad alta'), 18), (tr('Calidad normal'), 23), (tr('Archivo pequeño'), 28), (tr('Muy pequeño'), 33)], 23)
+        self.rotate = combo([(tr('Sin girar'), 0), (tr('Girar 90° a la derecha'), 90), (tr('Girar 180°'), 180), (tr('Girar 90° a la izquierda'), 270)])
+        self.speed = combo([(tr('Velocidad normal'), 1.0), ("0,5×", .5), ("0,75×", .75), ("1,25×", 1.25), ("1,5×", 1.5), ("2×", 2.0)], 1.0)
+        self.start, self.end = QLineEdit(placeholderText=tr('Desde 0:00')), QLineEdit(placeholderText=tr('Hasta el final'))
         for w in (self.start, self.end):
             w.setFixedWidth(120)
         self.vol = QSpinBox(minimum=10, maximum=400, value=100, suffix=" %", singleStep=10)
-        self.norm, self.mute = QCheckBox("Igualar volumen"), QCheckBox("Quitar sonido")
+        self.norm, self.mute = QCheckBox(tr('Igualar volumen')), QCheckBox(tr('Quitar sonido'))
         v.addLayout(row(self.preset, self.height, self.quality, self.rotate, None))
-        v.addLayout(row(label("Recortar"), self.start, self.end, self.speed, None))
-        v.addLayout(row(label("Volumen"), self.vol, self.norm, self.mute, None))
+        v.addLayout(row(label(tr('Recortar')), self.start, self.end, self.speed, None))
+        v.addLayout(row(label(tr('Volumen')), self.vol, self.norm, self.mute, None))
         self.msg = label("", "bad", True)
-        v.addLayout(row(self.msg, None, button("Cancelar", self.c.stop), button("Convertir", self.convert, True)))
+        v.addLayout(row(self.msg, None, button(tr('Cancelar'), self.c.stop), button(tr('Convertir'), self.convert, True)))
         self.v.addWidget(f)
         self.preset.currentIndexChanged.connect(self.sync)
         self.sync()
-        self.c.progress.connect(lambda r, p: self.status(r, f"Convirtiendo, {p:.0f} %"))
+        self.c.progress.connect(lambda r, p: self.status(r, trf('Convirtiendo, {0:.0f} %', p)))
         self.c.done.connect(self.done)
 
     def sync(self):
@@ -148,19 +153,19 @@ class Studio(Page):
 
     def pick(self):
         exts = " ".join("*." + x for x in sorted(core.VIDEO_EXT | core.AUDIO_EXT | {"gif"}))
-        self.add(QFileDialog.getOpenFileNames(self, "Elige archivos", self.s["folder"], f"Vídeo y audio ({exts});;Todos (*)")[0])
+        self.add(QFileDialog.getOpenFileNames(self, tr('Elige archivos'), self.s["folder"], trf('Vídeo y audio ({0});;Todos (*)', exts))[0])
 
     def add(self, files):
         for f in files:
             if Path(f).is_file():
                 self.files.append(dict(src=f, out="", busy=False))
-                r = QTreeWidgetItem([Path(f).name, "Listo para convertir"])
+                r = QTreeWidgetItem([Path(f).name, tr('Listo para convertir')])
                 r.setToolTip(0, f)
                 self.tree.addTopLevelItem(r)
 
     def clear(self):
         if any(f["busy"] for f in self.files):
-            return self.msg.setText("Espera a que termine o cancela antes de vaciar.")
+            return self.msg.setText(tr('Espera a que termine o cancela antes de vaciar.'))
         self.files.clear()
         self.tree.clear()
         self.msg.clear()
@@ -174,12 +179,12 @@ class Studio(Page):
         try:
             a, b = core.parse_time(self.start.text()), core.parse_time(self.end.text())
             if b is not None and b <= (a or 0):
-                raise ValueError("El final del recorte debe ir después del principio.")
+                raise ValueError(tr('El final del recorte debe ir después del principio.'))
         except ValueError as e:
             return self.msg.setText(str(e))
         chosen = {self.tree.indexOfTopLevelItem(i) for i in self.tree.selectedItems()} or range(len(self.files))
         if not self.files:
-            return self.msg.setText("Añade primero algún archivo.")
+            return self.msg.setText(tr('Añade primero algún archivo.'))
         name, sp = self.preset.currentData(), self.speed.currentData()
         kind = core.PRESETS[name][1]
         sp = 1.0 if kind == "c" else sp
@@ -187,7 +192,7 @@ class Studio(Page):
             f = self.files[r]
             if f["busy"]:
                 continue
-            base = Path(self.s["folder"]) / "Estudio" / f"{Path(f['src']).stem}.{core.PRESETS[name][0]}"
+            base = Path(self.s["folder"]) / tr('Estudio') / f"{Path(f['src']).stem}.{core.PRESETS[name][0]}"
             dst, n = core.unique(base), 2
             while str(dst) in self.reserved:
                 dst = core.unique(base.with_name(f"{base.stem} ({n}){base.suffix}"))
@@ -196,12 +201,12 @@ class Studio(Page):
             args = core.convert_args(f["src"], dst, name, a, b, self.height.currentData(), self.quality.currentData(), self.vol.value(),
                                      self.norm.isChecked(), self.mute.isChecked(), self.rotate.currentData(), sp)
             f["busy"] = True
-            self.status(r, "En cola")
+            self.status(r, tr('En cola'))
             self.c.add(r, args, dst, b - (a or 0) if b is not None else None, sp)
 
     def done(self, r, out, err):
         self.files[r].update(busy=False, out=out)
-        self.status(r, err or f"Hecho, {fmt_size(Path(out).stat().st_size)}. Doble clic: ver archivo")
+        self.status(r, err or trf('Hecho, {0}. Doble clic: ver archivo', fmt_size(Path(out).stat().st_size)))
 
     def open(self, it, _c):
         f = self.files[self.tree.indexOfTopLevelItem(it)]
@@ -211,25 +216,25 @@ class Studio(Page):
 # ---------- Siguiendo ----------
 class Following(Page):
     def __init__(self, app):
-        super().__init__(app, "Siguiendo", "Añade canales o listas y Atrapa te avisará cuando publiquen algo nuevo.")
+        super().__init__(app, tr('Siguiendo'), tr('Añade canales o listas y Atrapa te avisará cuando publiquen algo nuevo.'))
         self.jobs = {}
-        self.url = QLineEdit(placeholderText="Enlace del canal o de la lista")
+        self.url = QLineEdit(placeholderText=tr('Enlace del canal o de la lista'))
         self.url.returnPressed.connect(self.add)
-        self.v.addLayout(row(self.url, button("Seguir", self.add, True), button("Comprobar ahora", lambda: self.check(True))))
+        self.v.addLayout(row(self.url, button(tr('Seguir'), self.add, True), button(tr('Comprobar ahora'), lambda: self.check(True))))
         self.msg = label("", "dim", True)
         self.v.addWidget(self.msg)
         split = QSplitter()
-        self.ch = tree(["Canal", "Nuevos"], [70])
+        self.ch = tree([tr('Canal'), tr('Nuevos')], [70])
         self.ch.setMaximumWidth(300)
         self.ch.setSelectionMode(QAbstractItemView.SingleSelection)
         self.ch.itemSelectionChanged.connect(self.videos)
-        self.vids = tree(["Vídeo", "Duración", "Estado"], [80, 80])
+        self.vids = tree([tr('Vídeo'), tr('Duración'), tr('Estado')], [80, 80])
         split.addWidget(self.ch)
         split.addWidget(self.vids)
         split.setStretchFactor(1, 1)
         self.v.addWidget(split, 1)
         self.opt = Options(self.s)
-        self.v.addLayout(row(self.opt, self.opt.subs, None, button("Dejar de seguir", self.remove), button("Descargar selección", self.download, True)))
+        self.v.addLayout(row(self.opt, self.opt.subs, None, button(tr('Dejar de seguir'), self.remove), button(tr('Descargar selección'), self.download, True)))
         self.timer = QTimer(self, interval=10 * 60 * 1000, timeout=lambda: self.check(False))
         self.timer.start()
         QTimer.singleShot(15000, lambda: self.check(False))
@@ -259,18 +264,18 @@ class Following(Page):
     def videos(self):
         self.vids.clear()
         for s in self.store.q("select * from seen where follow=? order by isnew desc, rowid desc", self.current()):
-            r = QTreeWidgetItem([s["title"], fmt_time(s["duration"]), "Nuevo" if s["isnew"] else ""])
+            r = QTreeWidgetItem([s["title"], fmt_time(s["duration"]), tr('Nuevo') if s["isnew"] else ""])
             r.setData(0, Qt.UserRole, s)
             self.vids.addTopLevelItem(r)
 
     def add(self):
         u = self.url.text().strip()
         if not core.is_url(u):
-            return self.msg.setText("Pega el enlace completo, empezando por https://")
+            return self.msg.setText(tr("Pega el enlace completo, empezando por https://"))
         u = core.normalize(core.list_url(u) or u)
         if self.store.q("select 1 from follows where url=?", u):
-            return self.msg.setText("Ya sigues este canal.")
-        self.msg.setText("Consultando el canal…")
+            return self.msg.setText(tr('Ya sigues este canal.'))
+        self.msg.setText(tr('Consultando el canal…'))
         self.fetch(None, u)
 
     def fetch(self, fid, url):
@@ -288,7 +293,7 @@ class Following(Page):
     def got(self, fid, url, d):
         self.jobs.pop(url, None)
         if d.get("_type") != "playlist":
-            return self.msg.setText("Ese enlace es de un vídeo suelto, no de un canal ni de una lista.")
+            return self.msg.setText(tr('Ese enlace es de un vídeo suelto, no de un canal ni de una lista.'))
         first = fid is None
         if first:
             fid = self.store.run("insert into follows(url,name,checked) values(?,?,?)", url, d.get("channel") or d.get("title") or url, time.time())
@@ -301,9 +306,9 @@ class Following(Page):
                 self.store.run("insert into seen values(?,?,?,?,?,?,?)", fid, e["id"], e["url"], e["title"], e["thumb"], e["duration"], 0 if first else 1)
                 fresh += not first
         self.store.run("update follows set checked=? where id=?", time.time(), fid)
-        self.msg.setText("" if self.jobs else f"Comprobado a las {time.strftime('%H:%M')}")
+        self.msg.setText("" if self.jobs else trf('Comprobado a las {0}', time.strftime('%H:%M')))
         if fresh:
-            self.app.toast("Vídeos nuevos", f"{d.get('channel') or d.get('title')}: {fresh}")
+            self.app.toast(tr('Vídeos nuevos'), f"{d.get('channel') or d.get('title')}: {fresh}")
         self.load()
 
     def check(self, force):
@@ -312,11 +317,11 @@ class Following(Page):
             if f["url"] not in self.jobs and (force or f["checked"] < old):
                 self.fetch(f["id"], f["url"])
         if self.jobs:
-            self.msg.setText("Comprobando canales…")
+            self.msg.setText(tr('Comprobando canales…'))
 
     def remove(self):
         fid = self.current()
-        if fid and self.app.ask("¿Dejar de seguir este canal? Lo descargado se conserva."):
+        if fid and self.app.ask(tr('¿Dejar de seguir este canal? Lo descargado se conserva.')):
             self.store.run("delete from follows where id=?", fid)
             self.store.run("delete from seen where follow=?", fid)
             self.load()
@@ -324,7 +329,7 @@ class Following(Page):
     def download(self):
         sel = [r.data(0, Qt.UserRole) for r in self.vids.selectedItems()]
         if not sel:
-            return self.msg.setText("Selecciona uno o varios vídeos de la derecha.")
+            return self.msg.setText(tr('Selecciona uno o varios vídeos de la derecha.'))
         name = self.ch.selectedItems()[0].text(0)
         if self.app.enqueue([dict(s, channel=name) for s in sel], self.opt.value()):
             for s in sel:
@@ -345,18 +350,21 @@ class Window(QMainWindow):
         self.setWindowTitle(core.APP)
         self.setWindowIcon(style.logo())
         self.resize(1300, 840)
-        self.setMinimumSize(1020, 640)
-        side = QWidget(objectName="side")
-        side.setFixedWidth(212)
+        self.setMinimumSize(COMPACT_MIN, 640)
+        self.compact = False
+        self.side = side = QWidget(objectName="side")
+        side.setFixedWidth(SIDE_WIDE)
         sv = QVBoxLayout(side)
         sv.setContentsMargins(12, 18, 12, 16)
         sv.setSpacing(4)
         mark = QLabel(pixmap=style.pix(style.LOGO, 34))
-        sv.addLayout(row(mark, label(core.APP, "brand"), None, margins=(4, 0, 0, 16)))
+        self.brand = label(core.APP, "brand")
+        sv.addLayout(row(mark, self.brand, None, margins=(4, 0, 0, 16)))
         self.stack, self.pages, self.nav = QStackedWidget(), {}, {}
-        for key, name, cls in (("inicio", "Inicio", Home), ("estudio", "Estudio", Studio), ("siguiendo", "Siguiendo", Following), ("navegador", "Navegador", Browser),
-                               ("ajustes", "Ajustes", SettingsPage)):
-            b = QPushButton("  " + name)
+        for key, name, cls in (("inicio", tr('Inicio'), Home), ("estudio", tr('Estudio'), Studio), ("siguiendo", tr('Siguiendo'), Following), ("navegador", tr('Navegador'), Browser),
+                               ("ajustes", tr('Ajustes'), SettingsPage)):
+            b = QPushButton()
+            self.side_text(b, "  " + name)
             b.setIconSize(QSize(19, 19))
             b.setCheckable(True)
             b.setAutoExclusive(True)
@@ -391,11 +399,11 @@ class Window(QMainWindow):
 
         self.tray = QSystemTrayIcon(style.logo(), self)
         menu = QMenu(self)
-        menu.addAction("Abrir Atrapa", self.front)
-        menu.addAction("Pausar todo", self.m.pause_all)
-        menu.addAction("Reanudar todo", self.m.resume_all)
+        menu.addAction(tr('Abrir Atrapa'), self.front)
+        menu.addAction(tr('Pausar todo'), self.m.pause_all)
+        menu.addAction(tr('Reanudar todo'), self.m.resume_all)
         menu.addSeparator()
-        menu.addAction("Salir", self.quit)
+        menu.addAction(tr('Salir'), self.quit)
         self.tray.setContextMenu(menu)
         self.tray.setToolTip(core.APP)
         self.tray.activated.connect(lambda r: r == QSystemTrayIcon.Trigger and self.front())
@@ -441,7 +449,9 @@ class Window(QMainWindow):
         for key, (b, _n) in self.nav.items():
             b.setIcon(style.icon(key, c["dim"], c["accent"]))
         self.theme_btn.setIcon(style.icon("sol" if dark else "luna", c["dim"]))
-        self.theme_btn.setText("  Claro" if dark else "  Oscuro")
+        self.side_text(self.theme_btn, "  " + (tr("Claro") if dark else tr("Oscuro")))
+        if self.compact:
+            self.update_btn.setIcon(style.icon("girar", c["onaccent"]))
         self.pages["inicio"].restyle()
         if "ajustes" in self.pages:
             self.pages["ajustes"].sync_theme()
@@ -453,6 +463,33 @@ class Window(QMainWindow):
                     ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(self.winId())), attr, ctypes.byref(v), 4)
             except (OSError, AttributeError):
                 pass
+
+    # ----- barra lateral: con la ventana estrecha se queda solo con los iconos
+    def side_text(self, b, text):
+        b.setProperty("full", text)
+        b.setText("" if self.compact else text)
+        b.setToolTip(text.strip() if self.compact else "")
+
+    def side_buttons(self):
+        return self.side.findChildren(QPushButton)
+
+    def set_compact(self, on):
+        if on == self.compact:
+            return
+        self.compact = on
+        self.side.setFixedWidth(SIDE_NARROW if on else SIDE_WIDE)
+        self.brand.setVisible(not on)
+        c = self.colors()
+        self.update_btn.setIcon(style.icon("girar", c["onaccent"]) if on else QIcon())
+        for b in self.side_buttons():
+            b.setProperty("compact", on)
+            self.side_text(b, b.property("full") or "")
+            b.style().unpolish(b)
+            b.style().polish(b)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.set_compact(self.width() < COMPACT_BELOW)
 
     def goto(self, key):
         self.nav[key][0].setChecked(True)
@@ -466,12 +503,12 @@ class Window(QMainWindow):
         w = self.store.q("select count(*) n from seen where isnew=1")[0]["n"]
         for k, c in (("inicio", n), ("siguiendo", w)):
             b, name = self.nav[k]
-            b.setText(f"  {name}" + (f"  ({c})" if c else ""))
+            self.side_text(b, f"  {name}" + (f"  ({c})" if c else ""))
 
     def ask(self, text):
         b = QMessageBox(QMessageBox.Question, core.APP, text, parent=self)
-        yes = b.addButton("Sí", QMessageBox.YesRole)
-        b.addButton("Cancelar", QMessageBox.RejectRole)
+        yes = b.addButton(tr('Sí'), QMessageBox.YesRole)
+        b.addButton(tr('Cancelar'), QMessageBox.RejectRole)
         b.exec()
         return b.clickedButton() is yes
 
@@ -482,8 +519,8 @@ class Window(QMainWindow):
                 if json.loads(i["options"])["mode"] == options["mode"]}
         rep = [e for e in entries if e["url"] in done]
         if rep and not options.get("start") and not options.get("end"):
-            text = "Ya tienes esta descarga. ¿Descargarla otra vez?" if len(entries) == 1 else \
-                f"{len(rep)} de {len(entries)} ya están en Atrapa. ¿Descargarlos otra vez? Si cancelas, bajaré solo los nuevos."
+            text = tr('Ya tienes esta descarga. ¿Descargarla otra vez?') if len(entries) == 1 else \
+                trf('{0} de {1} ya están en Atrapa. ¿Descargarlos otra vez? Si cancelas, bajaré solo los nuevos.', len(rep), len(entries))
             if not self.ask(text):
                 entries = [e for e in entries if e["url"] not in done]
         if entries:
@@ -493,7 +530,7 @@ class Window(QMainWindow):
     def play(self, files):
         files = [f for f in ([files] if isinstance(files, str) else files) if Path(f).exists()]
         if not files:
-            return QMessageBox.information(self, core.APP, "El archivo ya no está en su carpeta.")
+            return QMessageBox.information(self, core.APP, tr('El archivo ya no está en su carpeta.'))
         try:
             Player(files, self).show()
         except ImportError:
@@ -506,7 +543,7 @@ class Window(QMainWindow):
     def on_finished(self, i):
         it = self.store.item(i)
         if it:
-            self.toast("Descarga completada" if it["status"] == "lista" else "La descarga ha fallado", it["title"])
+            self.toast(tr('Descarga completada') if it["status"] == "lista" else tr('La descarga ha fallado'), it["title"])
 
     def watch_network(self):
         try:
@@ -571,7 +608,7 @@ class Window(QMainWindow):
 
     def show_update(self):
         new = self.updater.new
-        self.update_btn.setText(f"Actualizar a la {new['version']}" if new else "")
+        self.side_text(self.update_btn, trf('Actualizar a la {0}', new['version']) if new else "")
         self.update_btn.setVisible(bool(new))
 
     def leave_for(self, program, args):
@@ -582,7 +619,7 @@ class Window(QMainWindow):
     def uninstall(self):
         exe = core.ROOT / "Desinstalar.exe"
         if not exe.exists():
-            return QMessageBox.information(self, core.APP, "No encuentro el desinstalador. Quita Atrapa desde Configuración de Windows > Aplicaciones.")
+            return QMessageBox.information(self, core.APP, tr('No encuentro el desinstalador. Quita Atrapa desde Configuración de Windows > Aplicaciones.'))
         if Goodbye(self).exec() == QDialog.Accepted:
             self.after = str(exe), []
             self.quit()
@@ -597,10 +634,10 @@ class Window(QMainWindow):
             self.hide()
             if not getattr(self, "told", False):
                 self.told = True
-                self.toast("Atrapa sigue abierto", "Está en la bandeja, junto al reloj. Desde ahí puedes salir.")
+                self.toast(tr('Atrapa sigue abierto'), tr('Está en la bandeja, junto al reloj. Desde ahí puedes salir.'))
             return
         busy = self.m.live or self.pages["estudio"].c.p
-        if busy and not self.going_on and not self.ask("Hay trabajos en marcha. ¿Salir? Las descargas se podrán reanudar; las conversiones se pierden."):
+        if busy and not self.going_on and not self.ask(tr('Hay trabajos en marcha. ¿Salir? Las descargas se podrán reanudar; las conversiones se pierden.')):
             self.quitting, self.after = False, None
             return e.ignore()
         self.pages["estudio"].c.stop()
@@ -634,7 +671,7 @@ def main():
     # Una sola copia abierta: la segunda trae la primera al frente.
     name = "atrapa-" + str(core.DATA).replace("\\", "_").replace("/", "_").replace(":", "")
     updated = "--actualizado" in sys.argv
-    for _ in range(40 if updated else 1):      # tras actualizar, se espera a que se cierre la anterior
+    for _ in range(40 if updated or "--reinicio" in sys.argv else 1):   # tras actualizar o reiniciar, se espera a que se cierre la anterior
         sock = QLocalSocket()
         sock.connectToServer(name)
         if not sock.waitForConnected(300):
@@ -653,7 +690,7 @@ def main():
     if "--bandeja" not in sys.argv or not QSystemTrayIcon.isSystemTrayAvailable():
         w.show()
     if updated:
-        w.toast("Atrapa actualizado", f"Ya tienes la versión {core.VERSION}.")
+        w.toast(tr('Atrapa actualizado'), trf('Ya tienes la versión {0}.', core.VERSION))
     import shutil
     QTimer.singleShot(20000, lambda: [shutil.rmtree(p, ignore_errors=True) for p in (core.ROOT / "atrapa.anterior", core.DATA / "actualizacion")])
     return app.exec()

@@ -3,6 +3,8 @@ import hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QStandardPaths, QTimer, Signal
+from . import idioma
+from .idioma import tr, trf
 
 APP = "Atrapa"
 VERSION = "2.6"
@@ -38,17 +40,17 @@ DEFAULTS = {
     "quiet": False, "quiet_from": "09:00", "quiet_to": "18:00", "quiet_kb": 500, "proxies": [], "geo": False, "geo_country": "",
     "timeout": 30, "retries": 10, "chunk_mb": 0, "hw": True, "bg_audio": True, "updates": True, "skip_version": "",
     "engine": "duckduckgo", "adblock": True, "popblock": True, "detect": True, "https": True,
-    "motor_auto": True, "motor_checked": 0.0,
+    "motor_auto": True, "motor_checked": 0.0, "idioma": "auto",
 }
-TEMPLATES = [("Título", "%(title).150B [%(id)s].%(ext)s"),
-             ("Canal - Título", "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),
-             ("Fecha - Título", "%(upload_date>%Y-%m-%d|Sin fecha)s %(title).150B [%(id)s].%(ext)s")]
+TEMPLATES = [(tr('Título'), "%(title).150B [%(id)s].%(ext)s"),
+             (tr('Canal - Título'), "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),
+             (tr('Fecha - Título'), "%(upload_date>%Y-%m-%d|Sin fecha)s %(title).150B [%(id)s].%(ext)s")]
 # Valores admitidos al leer ajustes guardados o importados.
 LIMITS = {"concurrent": (1, 8), "fragments": (1, 16), "limit_kb": (0, 999999), "quiet_kb": (50, 999999), "timeout": (5, 180),
           "retries": (0, 50), "chunk_mb": (0, 100), "follow_hours": (1, 168)}
 CHOICES = {"tema": ("claro", "oscuro"), "container": ("mp4", "mkv", "webm"), "audio_format": ("mp3", "m4a", "opus", "flac", "wav"),
            "sponsorblock": ("no", "marcar", "quitar"), "cookies": ("no", "atrapa", "firefox", "edge", "chrome"),
-           "engine": ("duckduckgo", "google", "bing", "brave"), "template": tuple(t for _n, t in TEMPLATES)}
+           "engine": ("duckduckgo", "google", "bing", "brave"), "idioma": tuple(k for k, _n in idioma.LANGS), "template": tuple(t for _n, t in TEMPLATES)}
 
 
 def clean(saved):
@@ -74,6 +76,8 @@ class Settings(dict):
         try:
             saved = json.loads(self.path.read_text("utf-8"))
             self.update(clean(saved))
+            if isinstance(saved, dict) and "idioma" not in saved:
+                self["idioma"] = "es"         # quien ya usaba Atrapa lo tenía en español
         except (OSError, ValueError):
             pass
         if not self["folder"]:
@@ -198,7 +202,7 @@ def parse_time(s):
     if not s:
         return None
     if not re.fullmatch(r"\d+(:\d{1,2}){0,2}(\.\d+)?", s):
-        raise ValueError("Escribe el tiempo como 1:23 o 0:01:23")
+        raise ValueError(tr('Escribe el tiempo como 1:23 o 0:01:23'))
     t = 0.0
     for p in s.split(":"):
         t = t * 60 + float(p)
@@ -216,7 +220,8 @@ def fmt_size(n):
     n = float(n or 0)
     for u in ("B", "KB", "MB", "GB"):
         if n < 1024 or u == "GB":
-            return (f"{n:.0f} {u}" if u in ("B", "KB") else f"{n:.1f} {u}").replace(".", ",")
+            text = f"{n:.0f} {u}" if u in ("B", "KB") else f"{n:.1f} {u}"
+            return text.replace(".", ",") if idioma.LANG == "es" else text
         n /= 1024
 
 
@@ -267,20 +272,20 @@ def kill_many(procs, wait=False):
 
 def friendly(err):
     lines = [l for l in err.splitlines() if "ERROR" in l] or [l for l in err.splitlines() if l.strip()][-1:]
-    msg = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?", "", lines[-1]) if lines else "Error desconocido"
+    msg = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?", "", lines[-1]) if lines else tr('Error desconocido')
     low = msg.lower()
     hints = [
-        (("not a bot", "sign in", "login", "log in", "cookies"), "El sitio pide iniciar sesión. Entra en el Navegador de Atrapa y elige esa sesión en Ajustes > Avanzado."),
-        (("drm",), "Este vídeo está protegido con DRM y no se puede descargar."),
-        (("unsupported url",), "No he encontrado ningún vídeo en esta página."),
-        (("private video",), "El vídeo es privado."),
-        (("requested format is not available",), "No está en la calidad que elegiste."),
-        (("not available", "unavailable", "removed"), "El vídeo no está disponible o se ha retirado."),
-        (("getaddrinfo", "resolve", "timed out", "urlopen", "unable to connect"), "No se pudo conectar. Revisa la conexión a Internet."),
-        (("no space left",), "No queda espacio en el disco."),
-        (("404",), "Esa página no existe. Revisa el enlace."),
-        (("403",), "El sitio rechazó la descarga. Prueba a actualizar el motor en Ajustes > Acerca de."),
-        (("ffmpeg",), "Falta ffmpeg o ha fallado. Vuelve a ejecutar el instalador."),
+        (("not a bot", "sign in", "login", "log in", "cookies"), tr('El sitio pide iniciar sesión. Entra en el Navegador de Atrapa y elige esa sesión en Ajustes > Avanzado.')),
+        (("drm",), tr('Este vídeo está protegido con DRM y no se puede descargar.')),
+        (("unsupported url",), tr('No he encontrado ningún vídeo en esta página.')),
+        (("private video",), tr('El vídeo es privado.')),
+        (("requested format is not available",), tr('No está en la calidad que elegiste.')),
+        (("not available", "unavailable", "removed"), tr('El vídeo no está disponible o se ha retirado.')),
+        (("getaddrinfo", "resolve", "timed out", "urlopen", "unable to connect"), tr('No se pudo conectar. Revisa la conexión a Internet.')),
+        (("no space left",), tr('No queda espacio en el disco.')),
+        (("404",), tr('Esa página no existe. Revisa el enlace.')),
+        (("403",), tr('El sitio rechazó la descarga. Prueba a actualizar el motor en Ajustes > Acerca de.')),
+        (("ffmpeg",), tr('Falta ffmpeg o ha fallado. Vuelve a ejecutar el instalador.')),
     ]
     for keys, text in hints:
         if any(k in low for k in keys):
@@ -424,7 +429,7 @@ class JsonJob(QObject):
 
     def _err(self, e):
         if e == QProcess.FailedToStart and not self.cancelled:
-            self.failed.emit("No se pudo iniciar el motor de descargas.")
+            self.failed.emit(tr('No se pudo iniciar el motor de descargas.'))
             self.deleteLater()
 
     def _end(self, *_):
@@ -444,7 +449,7 @@ class JsonJob(QObject):
     def _late(self):
         if not self.cancelled and self.p.state() != QProcess.NotRunning:
             self.cancel()
-            self.failed.emit("El sitio tarda demasiado en responder. Inténtalo otra vez en un rato.")
+            self.failed.emit(tr('El sitio tarda demasiado en responder. Inténtalo otra vez en un rato.'))
 
     def cancel(self):
         self.cancelled = True
@@ -633,7 +638,7 @@ class Manager(QObject):
         p = QProcess(self)
         p.setProcessEnvironment(env())
         st = self.live[it["id"]] = dict(proc=p, buf=b"", err="", file="", pct=it["progress"] or 0, speed=0, eta=0,
-                                        stage="Conectando", stop=None, audio=json.loads(it["options"])["mode"] == "audio",
+                                        stage=tr('Conectando'), stop=None, audio=json.loads(it["options"])["mode"] == "audio",
                                         rate=rate_kb(self.s) if rate is None else rate)
         p.readyReadStandardOutput.connect(lambda i=it["id"]: self._read(i))
         p.readyReadStandardError.connect(lambda i=it["id"]: self._readerr(i))
@@ -669,11 +674,11 @@ class Manager(QObject):
                 elif f[6] == "none":
                     pct = 90 + pct * .1
             st["pct"] = min(99.5, max(st["pct"], pct))
-            st["speed"], st["eta"], st["stage"] = num(f[4]), num(f[5]), "Descargando"
+            st["speed"], st["eta"], st["stage"] = num(f[4]), num(f[5]), tr('Descargando')
             if not rate_kb(self.s):
                 st["top"] = max(st.get("top", 0), st["speed"])
         elif l.startswith("@@S|"):
-            st["stage"], st["speed"], st["eta"] = "Preparando el archivo", 0, 0
+            st["stage"], st["speed"], st["eta"] = tr('Preparando el archivo'), 0, 0
         elif l.startswith("@@I|"):
             try:
                 d = json.loads(l[4:])
@@ -914,7 +919,7 @@ class Converter(QObject):
         self.err, self.length, self.stopped = "", length, False
         ff = tool("ffmpeg")
         if not ff:
-            self.done.emit(row, "", "No encuentro ffmpeg. Vuelve a ejecutar el instalador.")
+            self.done.emit(row, "", tr('No encuentro ffmpeg. Vuelve a ejecutar el instalador.'))
             return self._next()
         Path(dst).parent.mkdir(parents=True, exist_ok=True)
         self.p = QProcess(self)
@@ -943,13 +948,13 @@ class Converter(QObject):
             self.done.emit(row, dst, "")
         else:
             Path(dst).unlink(missing_ok=True)
-            last = [l for l in self.err.splitlines() if l.strip()][-1:] or ["Error desconocido"]
-            self.done.emit(row, "", "Cancelado" if self.stopped else last[0][:300])
+            last = [l for l in self.err.splitlines() if l.strip()][-1:] or [tr('Error desconocido')]
+            self.done.emit(row, "", tr('Cancelado') if self.stopped else last[0][:300])
         self._next()
 
     def stop(self):
         for row, *_ in self.queue:
-            self.done.emit(row, "", "Cancelado")
+            self.done.emit(row, "", tr('Cancelado'))
         self.queue.clear()
         if self.p:
             self.stopped = True

@@ -1,14 +1,14 @@
 """Inicio: enlace, opciones rápidas y la lista con todo lo descargado."""
 from .widgets import *
 
-SORTS = [("Más recientes", "nuevas", "id desc"), ("Más antiguas", "viejas", "id"), ("Título", "titulo", "title collate nocase"),
-         ("Más grandes", "tamano", "size desc"), ("Más largas", "duracion", "duration desc")]
-STATES = [("Cualquiera", "1"), ("En curso", "status in ('activa','espera','pausada','programada')"),
-          ("Completadas", "status='lista'"), ("Con error", "status='error'")]
+SORTS = [(tr('Más recientes'), "nuevas", "id desc"), (tr('Más antiguas'), "viejas", "id"), (tr('Título'), "titulo", "title collate nocase"),
+         (tr('Más grandes'), "tamano", "size desc"), (tr('Más largas'), "duracion", "duration desc")]
+STATES = [(tr('Cualquiera'), "1"), (tr('En curso'), "status in ('activa','espera','pausada','programada')"),
+          (tr('Completadas'), "status='lista'"), (tr('Con error'), "status='error'")]
 MODE = "json_extract(options,'$.mode')"
-TABS = [("Todas", "1"), ("Vídeo", MODE + "='video'"), ("Audio", MODE + "='audio'"), ("Listas", "json_extract(options,'$.list') is not null")]
-PRIMARY = {"activa": ("pausa", "Pausar"), "espera": ("pausa", "Pausar"), "programada": ("play", "Empezar ya"), "pausada": ("play", "Reanudar"),
-           "error": ("repetir", "Reintentar"), "lista": ("play", "Reproducir")}
+TABS = [(tr('Todas'), "1"), (tr('Vídeo'), MODE + "='video'"), (tr('Audio'), MODE + "='audio'"), (tr('Listas'), "json_extract(options,'$.list') is not null")]
+PRIMARY = {"activa": ("pausa", tr('Pausar')), "espera": ("pausa", tr('Pausar')), "programada": ("play", tr('Empezar ya')), "pausada": ("play", tr('Reanudar')),
+           "error": ("repetir", tr('Reintentar')), "lista": ("play", tr('Reproducir'))}
 
 
 class Items(QAbstractListModel):
@@ -99,8 +99,8 @@ class ListView(QListView):
             t = ""
             if n is not None:
                 it = self.items.rows[n]
-                t = {"accion": PRIMARY[it["status"]][1], "mini": PRIMARY[it["status"]][1], "carpeta": "Mostrar en la carpeta",
-                     "estudio": "Convertir o recortar", "mas": "Más acciones", "marcar": "Seleccionar"}.get(z) or \
+                t = {"accion": PRIMARY[it["status"]][1], "mini": PRIMARY[it["status"]][1], "carpeta": tr("Mostrar en la carpeta"),
+                     "estudio": tr("Convertir o recortar"), "mas": tr("Más acciones"), "marcar": tr("Seleccionar")}.get(z) or \
                     (it["error"] if it["status"] == "error" else it["title"])
             QToolTip.showText(e.globalPos(), t.replace("<", "‹"), self)
             return True
@@ -280,7 +280,7 @@ class RowPainter(QStyledItemDelegate):
             if o["format"] in ("mp3", "m4a", "opus"):
                 bits.append(o.get("rate", "320") + " kbps")
         else:
-            bits.append(it["detail"] or ("Calidad máxima" if o["quality"] == "max" else f"Hasta {o['quality']}p"))
+            bits.append(it["detail"] or (tr('Calidad máxima') if o["quality"] == "max" else trf('Hasta {0}p', o['quality'])))
         if live:
             bits.insert(0, live["stage"])
             if live["speed"]:
@@ -290,7 +290,7 @@ class RowPainter(QStyledItemDelegate):
         elif s == "lista":
             bits.append(fmt_size(it["size"]))
         elif s == "programada":
-            bits.insert(0, time.strftime("%d/%m/%Y a las %H:%M", time.localtime(it["start_at"])))
+            bits.insert(0, time.strftime(tr('%d/%m/%Y a las %H:%M'), time.localtime(it["start_at"])))
         if it["channel"] and not live:
             bits.append(it["channel"])
         return bits
@@ -299,18 +299,18 @@ class RowPainter(QStyledItemDelegate):
 class Batch(QDialog):
     def __init__(self, page, text=""):
         super().__init__(page)
-        self.setWindowTitle("Descargar por lotes")
+        self.setWindowTitle(tr('Descargar por lotes'))
         self.resize(620, 400)
         self.page = page
         v = QVBoxLayout(self)
         v.setContentsMargins(20, 18, 20, 18)
-        v.addWidget(label("Pega todos los enlaces que quieras", "h2"))
-        v.addWidget(label("Se descargarán con el formato y la carpeta elegidos en Inicio.", "dim", True))
+        v.addWidget(label(tr('Pega todos los enlaces que quieras'), "h2"))
+        v.addWidget(label(tr('Se descargarán con el formato y la carpeta elegidos en Inicio.'), "dim", True))
         self.box = QPlainTextEdit(placeholderText="https://…\nhttps://…")
         self.box.textChanged.connect(self.count)
         v.addWidget(self.box, 1)
-        self.msg, self.ok = label("", "dim", True), button("Descargar", self.go, True)
-        h = row(self.msg, button("Cancelar", self.reject), self.ok)
+        self.msg, self.ok = label("", "dim", True), button(tr('Descargar'), self.go, True)
+        h = row(self.msg, button(tr('Cancelar'), self.reject), self.ok)
         h.setStretch(0, 1)
         v.addLayout(h)
         self.box.setPlainText(text)
@@ -320,8 +320,8 @@ class Batch(QDialog):
         found = core.find_urls(self.box.toPlainText())
         self.urls = [u for u in found if not core.is_list(u)]
         skipped = len(found) - len(self.urls)
-        self.msg.setText("Las listas y los canales se abren de uno en uno desde Inicio, para elegir sus vídeos." if skipped else "")
-        self.ok.setText(f"Descargar {len(self.urls)}" if self.urls else "Descargar")
+        self.msg.setText(tr('Las listas y los canales se abren de uno en uno desde Inicio, para elegir sus vídeos.') if skipped else "")
+        self.ok.setText(trf('Descargar {0}', len(self.urls)) if self.urls else tr('Descargar'))
         self.ok.setEnabled(bool(self.urls))
 
     def go(self):
@@ -357,7 +357,7 @@ class Home(Page):
         v.setSpacing(12)
         self.urlbox = QFrame(objectName="urlbox")
         self.urlbox.setFixedHeight(68)
-        self.edit = QLineEdit(placeholderText="Pega un enlace o escribe qué buscar en YouTube")
+        self.edit = QLineEdit(placeholderText=tr('Pega un enlace o escribe qué buscar en YouTube'))
         self.edit.textEdited.connect(self.edited)
         self.edit.returnPressed.connect(self.press)
         self.auto_timer = QTimer(self, singleShot=True, interval=250, timeout=lambda: self.analyze(self.auto.isChecked()))
@@ -376,51 +376,51 @@ class Home(Page):
         ph.setStretch(1, 1)
         ph.setSpacing(14)
         self.prev.setLayout(ph)
-        self.x = QToolButton(objectName="flat", toolTip="Borrar el enlace")
-        self.x.setAccessibleName("Borrar el enlace")
+        self.x = QToolButton(objectName="flat", toolTip=tr('Borrar el enlace'))
+        self.x.setAccessibleName(tr('Borrar el enlace'))
         self.x.clicked.connect(self.clear)
         h = row(self.edit, self.prev, self.x, margins=(14, 5, 8, 5))
         h.setStretch(0, 1)
         h.setStretch(1, 1)
         self.urlbox.setLayout(h)
-        self.go = button("Descargar", self.press)
+        self.go = button(tr('Descargar'), self.press)
         self.go.setObjectName("go")
         self.go.setFixedSize(180, 68)
         self.go.setIconSize(QSize(22, 22))
-        self.copied = self._tool("Copiados", "Enlaces que has copiado hace poco")
+        self.copied = self._tool(tr('Copiados'), tr('Enlaces que has copiado hace poco'))
         self.copied.clicked.connect(self.show_copied)
-        self.batch = self._tool("Lotes", "Descargar muchos enlaces a la vez")
+        self.batch = self._tool(tr('Lotes'), tr('Descargar muchos enlaces a la vez'))
         self.batch.clicked.connect(lambda: Batch(self).exec())
         h = row(self.urlbox, self.go, self.copied, self.batch)
         h.setStretch(0, 1)
         v.addLayout(h)
 
         self.auto = Switch(self.app, self.s["auto"])
-        self.auto.setAccessibleName("Descarga automática")
+        self.auto.setAccessibleName(tr('Descarga automática'))
         self.auto.toggled.connect(lambda on: self.s.put("auto", on))
-        tip = "Al pegar el enlace de un vídeo, empieza a descargarlo sin preguntar"
-        auto_l = label("Descarga automática", "h3")
+        tip = tr('Al pegar el enlace de un vídeo, empieza a descargarlo sin preguntar')
+        auto_l = label(tr('Descarga automática'), "h3")
         auto_l.setToolTip(tip)
         self.auto.setToolTip(tip)
         self.opt = Options(self.s)
-        self.folder = button("", self.folder_menu, tip="Carpeta de destino")
+        self.folder = button("", self.folder_menu, tip=tr('Carpeta de destino'))
         self.folder.setMaximumWidth(240)
-        self.more = QPushButton(" Más opciones", checkable=True)
+        self.more = QPushButton(tr(' Más opciones'), checkable=True)
         self.more.setCursor(Qt.PointingHandCursor)
         v.addLayout(row(self.auto, auto_l, self.opt, self.folder, self.more, None))
-        self.start, self.end = QLineEdit(placeholderText="Desde 0:00"), QLineEdit(placeholderText="Hasta el final")
+        self.start, self.end = QLineEdit(placeholderText=tr('Desde 0:00')), QLineEdit(placeholderText=tr('Hasta el final'))
         for w in (self.start, self.end):
             w.setFixedWidth(120)
-        self.later = QCheckBox("Programar")
+        self.later = QCheckBox(tr('Programar'))
         self.when = QDateTimeEdit(QDateTime.currentDateTime().addSecs(3600))
         self.when.setDisplayFormat("dd/MM/yyyy HH:mm")
         self.when.setCalendarPopup(True)
         self.when.hide()
         self.later.toggled.connect(self.when.setVisible)
-        self.many = QSpinBox(minimum=1, maximum=8, value=self.s["concurrent"], toolTip="Cuántas se descargan al mismo tiempo")
+        self.many = QSpinBox(minimum=1, maximum=8, value=self.s["concurrent"], toolTip=tr('Cuántas se descargan al mismo tiempo'))
         self.many.valueChanged.connect(lambda n: (self.s.put("concurrent", n), self.m.pump()))
         self.extra = QWidget()
-        h = row(label("Descargas a la vez"), self.many, self.opt.subs, label("Recortar"), self.start, self.end, self.later, self.when, None)
+        h = row(label(tr('Descargas a la vez')), self.many, self.opt.subs, label(tr('Recortar')), self.start, self.end, self.later, self.when, None)
         h.setSpacing(12)
         self.extra.setLayout(h)
         self.extra.hide()
@@ -458,32 +458,32 @@ class Home(Page):
 
     def clip_count(self):
         n = len(self.app.clips)
-        self.copied.setText(f"Copiados ({n})" if n else "Copiados")
+        self.copied.setText(trf('Copiados ({0})', n) if n else tr('Copiados'))
 
     def show_copied(self):
         m = QMenu(self)
         for u in self.app.clips:
             m.addAction(u if len(u) < 80 else u[:77] + "…", lambda u=u: self.open_url(u)).setToolTip(u)
         if not self.app.clips:
-            m.addAction("Aquí verás los enlaces de vídeo que copies").setEnabled(False)
+            m.addAction(tr('Aquí verás los enlaces de vídeo que copies')).setEnabled(False)
         m.exec(self.copied.mapToGlobal(self.copied.rect().bottomLeft()))
 
     def folder_label(self):
         f = self.s["quick_folder"]
         self.folder.setText(" " + (Path(f).name or f if f else Path(self.s["folder"]).name))
-        self.folder.setToolTip("Guardar en: " + (f or self.s["folder"]))
+        self.folder.setToolTip(tr('Guardar en: ') + (f or self.s["folder"]))
 
     def folder_menu(self):
         m = QMenu(self)
-        m.addAction(f"{Path(self.s['folder']).name} (la de siempre)", lambda: self.set_folder(""))
+        m.addAction(trf('{0} (la de siempre)', Path(self.s['folder']).name), lambda: self.set_folder(""))
         for f in self.s["recent_folders"]:
             m.addAction(f, lambda f=f: self.set_folder(f))
         m.addSeparator()
-        m.addAction("Elegir otra carpeta…", self.pick_folder)
+        m.addAction(tr('Elegir otra carpeta…'), self.pick_folder)
         m.exec(self.folder.mapToGlobal(self.folder.rect().bottomLeft()))
 
     def pick_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Guardar en", self.s["quick_folder"] or self.s["folder"])
+        d = QFileDialog.getExistingDirectory(self, tr('Guardar en'), self.s["quick_folder"] or self.s["folder"])
         if d:
             self.s.put("recent_folders", [d] + [x for x in self.s["recent_folders"] if x != d][:7])
             self.set_folder(d)
@@ -541,14 +541,14 @@ class Home(Page):
     def press(self):
         if self.job:
             self.stop()
-            return self.say("Cancelado.")
+            return self.say(tr('Cancelado.'))
         if self.one:
             return self.download([self.one])
         if not self.edit.text().strip():
             t = QGuiApplication.clipboard().text()[:20000]
             if not core.find_urls(t):
                 self.edit.setFocus()
-                return self.say("Pega un enlace o escribe qué quieres buscar.")
+                return self.say(tr('Pega un enlace o escribe qué quieres buscar.'))
             self.edit.setText(" ".join(t.split()))
             self.x.show()
         self.analyze(True)
@@ -565,7 +565,7 @@ class Home(Page):
         self.then, self.one = then, None
         self.url = urls[0] if urls else ""
         target = core.normalize((core.list_url(self.url) if whole else None) or self.url) if urls else "ytsearch25:" + text
-        self.say("Buscando…" if not urls else "Leyendo el enlace…")
+        self.say(tr('Buscando…') if not urls else tr('Leyendo el enlace…'))
         self.bar.show()
         self.job = core.look(self.s, target, self)
         self.job.done.connect(self.got)
@@ -586,10 +586,10 @@ class Home(Page):
         if d.get("_type") == "playlist":
             es = [x for x in (entry(e, d) for e in d.get("entries") or [] if e) if core.is_url(x["url"])]
             if not es:
-                return self.say("No he encontrado vídeos.", "bad")
+                return self.say(tr('No he encontrado vídeos.'), "bad")
             search = d.get("extractor_key") == "YoutubeSearch"
             if len(es) > 1 or search:
-                return self.show_many("" if search else d.get("title") or "Lista", es, not search)
+                return self.show_many("" if search else d.get("title") or tr('Lista'), es, not search)
             return self.show_one(es[0])
         self.show_one(entry(d), d.get("is_live"))
 
@@ -605,7 +605,7 @@ class Home(Page):
         self.prev.show()
         self.x.show()
         if live:
-            self.say("Es un directo: se grabará desde que pulses Descargar hasta que termine.")
+            self.say(tr('Es un directo: se grabará desde que pulses Descargar hasta que termine.'))
 
     def set_pic(self):
         p = self.app.thumbs.get(self.one["thumb"])
@@ -639,7 +639,7 @@ class Home(Page):
             if len(es) == 1:
                 o["start"], o["end"] = core.parse_time(self.start.text()), core.parse_time(self.end.text())
                 if o["end"] is not None and o["end"] <= (o["start"] or 0):
-                    raise ValueError("El final del recorte debe ir después del principio.")
+                    raise ValueError(tr('El final del recorte debe ir después del principio.'))
         except ValueError as e:
             self.more.setChecked(True)
             return self.say(str(e), "bad")
@@ -658,7 +658,7 @@ class Home(Page):
         self.list.scrollToTop()
         if whole:
             self.url = whole
-            self.say("Este vídeo pertenece a una lista. Para bajarla entera, pega el enlace de la lista: " + whole)
+            self.say(tr('Este vídeo pertenece a una lista. Para bajarla entera, pega el enlace de la lista: ') + whole)
 
     # ----- lista de descargas
     def _library(self):
@@ -676,7 +676,7 @@ class Home(Page):
             self.tabs.append(b)
             bar.addWidget(b)
         self.tabs[0].setChecked(True)
-        self.find = QLineEdit(placeholderText="Buscar", clearButtonEnabled=True)
+        self.find = QLineEdit(placeholderText=tr('Buscar'), clearButtonEnabled=True)
         self.find.setMaximumWidth(230)
         self.find.setMinimumWidth(170)
         self.find_icon = self.find.addAction(QIcon(), QLineEdit.LeadingPosition)
@@ -685,12 +685,12 @@ class Home(Page):
         self.sort.currentIndexChanged.connect(lambda *_: (self.s.put("sort", self.sort.currentData()), self.reload()))
         self.state = combo(STATES)
         self.state.currentIndexChanged.connect(self.reload)
-        self.tools = QPushButton(toolTip="Más acciones")
+        self.tools = QPushButton(toolTip=tr('Más acciones'))
         self.tools.setFixedWidth(40)
         self.tools.setStyleSheet("padding: 7px 0;")
-        self.state.setToolTip("Filtrar por estado")
-        self.sort.setToolTip("Ordenar")
-        self.tools.setAccessibleName("Más acciones")
+        self.state.setToolTip(tr('Filtrar por estado'))
+        self.sort.setToolTip(tr('Ordenar'))
+        self.tools.setAccessibleName(tr('Más acciones'))
         self.tools.clicked.connect(self.tools_menu)
         bar.addStretch()
         for w in (self.find, self.state, self.sort, self.tools):
@@ -698,9 +698,9 @@ class Home(Page):
         v.addLayout(bar)
         self.picked = QFrame(objectName="picked")
         self.picked_n = label("", "h3")
-        self.picked.setLayout(row(self.picked_n, None, button("Todas", self.pick_all), button("Reproducir", lambda: self.app.play(self.files())),
-                                  button("Convertir", lambda: self.to_studio(self.chosen())), button("Quitar de la lista", self.remove_picked),
-                                  button("A la papelera", lambda: self.trash(self.chosen())), button("Cancelar", self.unpick), margins=(12, 5, 8, 5)))
+        self.picked.setLayout(row(self.picked_n, None, button(tr('Todas'), self.pick_all), button(tr('Reproducir'), lambda: self.app.play(self.files())),
+                                  button(tr('Convertir'), lambda: self.to_studio(self.chosen())), button(tr('Quitar de la lista'), self.remove_picked),
+                                  button(tr('A la papelera'), lambda: self.trash(self.chosen())), button(tr('Cancelar'), self.unpick), margins=(12, 5, 8, 5)))
         self.picked.hide()
         v.addWidget(self.picked)
         self.list = ListView(self)
@@ -709,8 +709,8 @@ class Home(Page):
 
     def empty_text(self):
         if self.find.text() or self.state.currentIndex() or not self.tabs[0].isChecked():
-            return "No hay descargas que coincidan."
-        return "Aquí aparecerán tus descargas.\nPega un enlace arriba para empezar."
+            return tr('No hay descargas que coincidan.')
+        return tr('Aquí aparecerán tus descargas.\nPega un enlace arriba para empezar.')
 
     def reload(self, *_):
         tab = next(n for n, b in enumerate(self.tabs) if b.isChecked())
@@ -753,31 +753,31 @@ class Home(Page):
         m, done = QMenu(self), it["status"] == "lista"
         m.addAction(PRIMARY[it["status"]][1], lambda: self.primary(it))
         if done:
-            m.addAction("Abrir con el programa habitual", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(it["file"])))
-            m.addAction("Convertir o recortar", lambda: self.to_studio([it]))
-            m.addAction("Mostrar en la carpeta", lambda: reveal(it["file"]))
+            m.addAction(tr('Abrir con el programa habitual'), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(it["file"])))
+            m.addAction(tr('Convertir o recortar'), lambda: self.to_studio([it]))
+            m.addAction(tr('Mostrar en la carpeta'), lambda: reveal(it["file"]))
         m.addSeparator()
-        m.addAction("Copiar enlace", lambda: self.app.copy(it["url"]))
-        m.addAction("Descargar en otro formato", lambda: self.open_url(it["url"], False))
+        m.addAction(tr('Copiar enlace'), lambda: self.app.copy(it["url"]))
+        m.addAction(tr('Descargar en otro formato'), lambda: self.open_url(it["url"], False))
         m.addSeparator()
-        m.addAction("Quitar de la lista" if done else "Cancelar y quitar", lambda: self.m.remove(it["id"]))
+        m.addAction(tr('Quitar de la lista') if done else tr('Cancelar y quitar'), lambda: self.m.remove(it["id"]))
         if done:
-            m.addAction("Mover a la papelera", lambda: self.trash([it]))
+            m.addAction(tr('Mover a la papelera'), lambda: self.trash([it]))
         m.exec(pos)
 
     def tools_menu(self):
         m = QMenu(self)
-        m.addAction("Pausar todo", self.m.pause_all)
-        m.addAction("Reanudar todo", self.m.resume_all)
+        m.addAction(tr('Pausar todo'), self.m.pause_all)
+        m.addAction(tr('Reanudar todo'), self.m.resume_all)
         m.addSeparator()
-        m.addAction("Seleccionar todas", self.pick_all)
-        m.addAction("Abrir la carpeta de descargas", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.s["quick_folder"] or self.s["folder"])))
-        m.addAction("Quitar las completadas de la lista", self.clear_done)
+        m.addAction(tr('Seleccionar todas'), self.pick_all)
+        m.addAction(tr('Abrir la carpeta de descargas'), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.s["quick_folder"] or self.s["folder"])))
+        m.addAction(tr('Quitar las completadas de la lista'), self.clear_done)
         m.exec(self.tools.mapToGlobal(self.tools.rect().bottomLeft()))
 
     def clear_done(self):
         n = self.store.q("select count(*) n from items where status='lista'")[0]["n"]
-        if n and self.app.ask(f"¿Quitar de la lista {n} descargas completadas? Los archivos se quedan en el disco."):
+        if n and self.app.ask(trf('¿Quitar de la lista {0} descargas completadas? Los archivos se quedan en el disco.', n)):
             self.store.run("delete from items where status='lista'")
             self.m.listed.emit()
 
@@ -804,16 +804,16 @@ class Home(Page):
 
     def remove_picked(self):
         its = self.chosen()
-        if self.app.ask(f"¿Quitar {len(its)} de la lista? Los archivos terminados se quedan en el disco."):
+        if self.app.ask(trf('¿Quitar {0} de la lista? Los archivos terminados se quedan en el disco.', len(its))):
             self.m.remove_many([i["id"] for i in its])
 
     def trash(self, its):
         its = [i for i in its if i["status"] == "lista"]
-        if not its or not self.app.ask(f"¿Mover {len(its)} archivo(s) a la papelera?"):
+        if not its or not self.app.ask(trf('¿Mover {0} archivo(s) a la papelera?', len(its))):
             return
         for i in its:
             if Path(i["file"]).exists() and not QFile.moveToTrash(i["file"]):
-                self.app.toast("No se pudo mover a la papelera", i["title"])
+                self.app.toast(tr('No se pudo mover a la papelera'), i["title"])
                 continue
             self.store.run("delete from items where id=?", i["id"])
         self.m.listed.emit()
@@ -824,14 +824,14 @@ class Home(Page):
         self.back = button(" Volver", self.clear)
         self.list_name = label("", "h2")
         self.list_name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.filter = QLineEdit(placeholderText="Filtrar por título")
+        self.filter = QLineEdit(placeholderText=tr('Filtrar por título'))
         self.filter.setMaximumWidth(220)
         self.filter.textChanged.connect(self.apply_filter)
-        self.get = button("Descargar", self.get_many, True)
-        h = row(self.back, self.list_name, self.filter, button("Marcar todo", lambda: self.check(True)), button("Desmarcar", lambda: self.check(False)), self.get)
+        self.get = button(tr('Descargar'), self.get_many, True)
+        h = row(self.back, self.list_name, self.filter, button(tr('Marcar todo'), lambda: self.check(True)), button(tr('Desmarcar'), lambda: self.check(False)), self.get)
         h.setStretch(1, 1)
         v.addLayout(h)
-        self.tree = tree(["Título", "Canal", "Duración"], [200, 90])
+        self.tree = tree([tr('Título'), tr('Canal'), tr('Duración')], [200, 90])
         self.tree.setIconSize(QSize(96, 54))
         self.tree.itemChanged.connect(self.recount)
         self.tree.itemDoubleClicked.connect(lambda it, _c: it.setCheckState(0, Qt.Unchecked if it.checkState(0) == Qt.Checked else Qt.Checked))
@@ -841,7 +841,7 @@ class Home(Page):
 
     def show_many(self, title, es, checked):
         self.entries, self.list_title = es, title
-        self.list_name.setText(title or "Resultados de la búsqueda")
+        self.list_name.setText(title or tr('Resultados de la búsqueda'))
         self.tree.blockSignals(True)
         self.tree.clear()
         blank = QPixmap(96, 54)
@@ -894,7 +894,7 @@ class Home(Page):
 
     def recount(self, *_):
         n = sum(r.checkState(0) == Qt.Checked for r in self.rows())
-        self.get.setText(f"Descargar {n}" if n else "Descargar")
+        self.get.setText(trf('Descargar {0}', n) if n else tr('Descargar'))
         self.get.setEnabled(n > 0)
 
     def get_many(self):

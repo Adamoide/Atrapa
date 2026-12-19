@@ -1,6 +1,7 @@
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from .idioma import tr
 
 THEMES = {
     "oscuro": dict(bg="#101314", panel="#191E20", side="#0B0D0E", text="#ECF0F0", dim="#98A4A6", line="#2B3336",
@@ -10,9 +11,9 @@ THEMES = {
 }
 # nombre, color, al pasar el ratón, texto encima
 ACCENTS = {
-    "mango": ("Mango", "#F0A53A", "#FFBA57", "#231500"), "turquesa": ("Turquesa", "#2EC4B6", "#4FDACD", "#00211E"),
-    "azul": ("Azul", "#4C8DFF", "#6FA4FF", "#00102E"), "violeta": ("Violeta", "#A884FF", "#BDA1FF", "#180040"),
-    "coral": ("Coral", "#FF7A66", "#FF9685", "#300700"),
+    "mango": (tr('Mango'), "#F0A53A", "#FFBA57", "#231500"), "turquesa": (tr('Turquesa'), "#2EC4B6", "#4FDACD", "#00211E"),
+    "azul": (tr('Azul'), "#4C8DFF", "#6FA4FF", "#00102E"), "violeta": (tr('Violeta'), "#A884FF", "#BDA1FF", "#180040"),
+    "coral": (tr('Coral'), "#FF7A66", "#FF9685", "#300700"),
 }
 
 
@@ -119,6 +120,7 @@ QLabel { background: transparent; }
 #side QPushButton:focus { border-color: %(accent)s; }
 #side QPushButton#update { background: %(accent)s; color: %(onaccent)s; }
 #side QPushButton#update:hover { background: %(accenth)s; }
+#side QPushButton[compact="true"] { text-align: center; padding: 11px 0; }
 #brand { font-size: 21px; font-weight: 700; }
 #urlbox { background: %(field)s; border: 1px solid %(line)s; border-radius: 10px; }
 #urlbox QLineEdit { border: none; background: transparent; font-size: 16px; padding: 0; }
