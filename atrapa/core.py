@@ -465,6 +465,7 @@ def probe_timeout(target):
 # ---------- actualización del motor (yt-dlp) ----------
 ENGINE_EVERY = 24 * 3600     # cada cuánto se busca un yt-dlp nuevo
 ENGINE_RETRY = 3600          # tras un fallo (sin conexión, etc.), cuándo se vuelve a intentar
+ENGINE_MAX = 10 * 60         # si pip tarda más que esto (red colgada), se corta: la cola no puede quedarse parada
 
 
 class EngineUpdate(QObject):
@@ -474,6 +475,8 @@ class EngineUpdate(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.ended = False
+        self.clock = QTimer(self, singleShot=True, interval=ENGINE_MAX * 1000, timeout=self._late)
+        self.clock.start()
         self.p = QProcess(self)
         self.p.setProcessEnvironment(env())
         self.p.finished.connect(lambda code, _s: self._end(code == 0))
@@ -482,12 +485,20 @@ class EngineUpdate(QObject):
                                     "--timeout", "30", "-U", "yt-dlp[default]"])
 
     def _end(self, ok):
+        self.clock.stop()
         if not self.ended:
             self.ended = True
             self.done.emit(ok)
 
+    def _late(self):
+        if not self.ended:
+            self.p.blockSignals(True)
+            kill_tree(self.p)
+            self._end(False)
+
     def cancel(self):
         self.ended = True
+        self.clock.stop()
         self.p.blockSignals(True)
         kill_tree(self.p, wait=True)
 

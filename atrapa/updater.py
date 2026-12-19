@@ -156,6 +156,8 @@ class UpdateDialog(QDialog):
     def start(self):
         if self.app.pages["estudio"].c.p:
             return self.say(tr('Espera a que termine la conversión del Estudio.'), True)
+        if self.app.m.engine:
+            return self.say(tr('Se está actualizando el motor de descargas. Inténtalo en un minuto.'), True)
         self.fetch(SMALL if SMALL in self.new["files"] else FULL)
 
     def fetch(self, name):
