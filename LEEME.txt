@@ -1,4 +1,4 @@
-ATRAPA 2.5
+ATRAPA 2.5.1
 Desarrollador: Adam
 
 Abre Atrapa desde el icono del escritorio, pega un enlace y pulsa Descargar.
