@@ -3,9 +3,11 @@ import hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QStandardPaths, QTimer, Signal
+from . import idioma
+from .idioma import tr, trf
 
 APP = "Atrapa"
-VERSION = "2.5.2"
+VERSION = "2.6"
 REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
 RUNTIME = 1                       # sube solo cuando cambian Python, Qt o ffmpeg: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
@@ -38,16 +40,17 @@ DEFAULTS = {
     "quiet": False, "quiet_from": "09:00", "quiet_to": "18:00", "quiet_kb": 500, "proxies": [], "geo": False, "geo_country": "",
     "timeout": 30, "retries": 10, "chunk_mb": 0, "hw": True, "bg_audio": True, "updates": True, "skip_version": "",
     "engine": "duckduckgo", "adblock": True, "popblock": True, "detect": True, "https": True,
+    "motor_auto": True, "motor_checked": 0.0, "idioma": "auto",
 }
-TEMPLATES = [("Título", "%(title).150B [%(id)s].%(ext)s"),
-             ("Canal - Título", "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),
-             ("Fecha - Título", "%(upload_date>%Y-%m-%d|Sin fecha)s %(title).150B [%(id)s].%(ext)s")]
+TEMPLATES = [(tr('Título'), "%(title).150B [%(id)s].%(ext)s"),
+             (tr('Canal - Título'), "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),
+             (tr('Fecha - Título'), "%(upload_date>%Y-%m-%d|Sin fecha)s %(title).150B [%(id)s].%(ext)s")]
 # Valores admitidos al leer ajustes guardados o importados.
 LIMITS = {"concurrent": (1, 8), "fragments": (1, 16), "limit_kb": (0, 999999), "quiet_kb": (50, 999999), "timeout": (5, 180),
           "retries": (0, 50), "chunk_mb": (0, 100), "follow_hours": (1, 168)}
 CHOICES = {"tema": ("claro", "oscuro"), "container": ("mp4", "mkv", "webm"), "audio_format": ("mp3", "m4a", "opus", "flac", "wav"),
            "sponsorblock": ("no", "marcar", "quitar"), "cookies": ("no", "atrapa", "firefox", "edge", "chrome"),
-           "engine": ("duckduckgo", "google", "bing", "brave"), "template": tuple(t for _n, t in TEMPLATES)}
+           "engine": ("duckduckgo", "google", "bing", "brave"), "idioma": tuple(k for k, _n in idioma.LANGS), "template": tuple(t for _n, t in TEMPLATES)}
 
 
 def clean(saved):
@@ -73,6 +76,8 @@ class Settings(dict):
         try:
             saved = json.loads(self.path.read_text("utf-8"))
             self.update(clean(saved))
+            if isinstance(saved, dict) and "idioma" not in saved:
+                self["idioma"] = "es"         # quien ya usaba Atrapa lo tenía en español
         except (OSError, ValueError):
             pass
         if not self["folder"]:
@@ -128,6 +133,14 @@ class Store:
         kw.setdefault("created", time.time())
         keys = [k for k in kw if k in self.COLS]
         return self.run(f"insert into items({','.join(keys)}) values({','.join('?' * len(keys))})", *[kw[k] for k in keys])
+
+    def add_many(self, rows):
+        """Varios elementos con un solo guardado en disco."""
+        with self.db:
+            for kw in rows:
+                kw.setdefault("created", time.time())
+                keys = [k for k in kw if k in self.COLS]
+                self.db.execute(f"insert into items({','.join(keys)}) values({','.join('?' * len(keys))})", [kw[k] for k in keys])
 
     def update(self, id_, **kw):
         keys = [k for k in kw if k in self.COLS]
@@ -189,7 +202,7 @@ def parse_time(s):
     if not s:
         return None
     if not re.fullmatch(r"\d+(:\d{1,2}){0,2}(\.\d+)?", s):
-        raise ValueError("Escribe el tiempo como 1:23 o 0:01:23")
+        raise ValueError(tr('Escribe el tiempo como 1:23 o 0:01:23'))
     t = 0.0
     for p in s.split(":"):
         t = t * 60 + float(p)
@@ -207,7 +220,8 @@ def fmt_size(n):
     n = float(n or 0)
     for u in ("B", "KB", "MB", "GB"):
         if n < 1024 or u == "GB":
-            return (f"{n:.0f} {u}" if u in ("B", "KB") else f"{n:.1f} {u}").replace(".", ",")
+            text = f"{n:.0f} {u}" if u in ("B", "KB") else f"{n:.1f} {u}"
+            return text.replace(".", ",") if idioma.LANG == "es" else text
         n /= 1024
 
 
@@ -230,33 +244,48 @@ def env():
     return e
 
 
-def kill_tree(proc):
-    if proc.state() == QProcess.NotRunning:
+def kill_tree(proc, wait=False):
+    """Corta un proceso y los que haya abierto. Sin wait no se espera: su señal finished llega después,
+    y así la ventana no se queda congelada al pausar o quitar varias descargas."""
+    kill_many([proc], wait)
+
+
+def kill_many(procs, wait=False):
+    procs = [p for p in procs if p.state() != QProcess.NotRunning]
+    if not procs:
         return
     if WIN:
-        subprocess.run(["taskkill", "/PID", str(proc.processId()), "/T", "/F"],
-                       creationflags=0x08000000, capture_output=True)
+        cmd = ["taskkill", "/T", "/F"]
+        for p in procs:
+            cmd += ["/PID", str(p.processId())]
+        if wait:
+            subprocess.run(cmd, creationflags=0x08000000, capture_output=True)
+        else:
+            subprocess.Popen(cmd, creationflags=0x08000000, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
-        proc.kill()
-    proc.waitForFinished(3000)
+        for p in procs:
+            p.kill()
+    if wait:
+        for p in procs:
+            p.waitForFinished(3000)
 
 
 def friendly(err):
     lines = [l for l in err.splitlines() if "ERROR" in l] or [l for l in err.splitlines() if l.strip()][-1:]
-    msg = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?", "", lines[-1]) if lines else "Error desconocido"
+    msg = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?", "", lines[-1]) if lines else tr('Error desconocido')
     low = msg.lower()
     hints = [
-        (("not a bot", "sign in", "login", "log in", "cookies"), "El sitio pide iniciar sesión. Entra en el Navegador de Atrapa y elige esa sesión en Ajustes > Avanzado."),
-        (("drm",), "Este vídeo está protegido con DRM y no se puede descargar."),
-        (("unsupported url",), "No he encontrado ningún vídeo en esta página."),
-        (("private video",), "El vídeo es privado."),
-        (("requested format is not available",), "No está en la calidad que elegiste."),
-        (("not available", "unavailable", "removed"), "El vídeo no está disponible o se ha retirado."),
-        (("getaddrinfo", "resolve", "timed out", "urlopen", "unable to connect"), "No se pudo conectar. Revisa la conexión a Internet."),
-        (("no space left",), "No queda espacio en el disco."),
-        (("404",), "Esa página no existe. Revisa el enlace."),
-        (("403",), "El sitio rechazó la descarga. Prueba a actualizar el motor en Ajustes > Acerca de."),
-        (("ffmpeg",), "Falta ffmpeg o ha fallado. Vuelve a ejecutar el instalador."),
+        (("not a bot", "sign in", "login", "log in", "cookies"), tr('El sitio pide iniciar sesión. Entra en el Navegador de Atrapa y elige esa sesión en Ajustes > Avanzado.')),
+        (("drm",), tr('Este vídeo está protegido con DRM y no se puede descargar.')),
+        (("unsupported url",), tr('No he encontrado ningún vídeo en esta página.')),
+        (("private video",), tr('El vídeo es privado.')),
+        (("requested format is not available",), tr('No está en la calidad que elegiste.')),
+        (("not available", "unavailable", "removed"), tr('El vídeo no está disponible o se ha retirado.')),
+        (("getaddrinfo", "resolve", "timed out", "urlopen", "unable to connect"), tr('No se pudo conectar. Revisa la conexión a Internet.')),
+        (("no space left",), tr('No queda espacio en el disco.')),
+        (("404",), tr('Esa página no existe. Revisa el enlace.')),
+        (("403",), tr('El sitio rechazó la descarga. Prueba a actualizar el motor en Ajustes > Acerca de.')),
+        (("ffmpeg",), tr('Falta ffmpeg o ha fallado. Vuelve a ejecutar el instalador.')),
     ]
     for keys, text in hints:
         if any(k in low for k in keys):
@@ -276,10 +305,11 @@ def quiet_now(s, now=None):
     return a <= t < b if a <= b else t >= a or t < b
 
 
-def rate_kb(s):
-    """KB/s para cada descarga: el límite general se reparte entre las simultáneas."""
+def rate_kb(s, share=None):
+    """KB/s para cada descarga: el límite general se reparte entre las que bajan a la vez (share).
+    Sin share se supone que todos los huecos están ocupados."""
     tops = [x for x in (s["limit_kb"], s["quiet_kb"] if quiet_now(s) else 0) if x]
-    return max(10, min(tops) // s["concurrent"]) if tops else 0
+    return max(10, min(tops) // max(1, share or s["concurrent"])) if tops else 0
 
 
 def parts(s):
@@ -323,7 +353,7 @@ def probe_args(s, target, limit=None):
     return a + ["--", target]
 
 
-def download_args(s, item):
+def download_args(s, item, rate=None):
     o = json.loads(item["options"])
     if o["mode"] == "video" and s["force_mp4"]:
         o["format"] = "mp4"
@@ -344,8 +374,9 @@ def download_args(s, item):
         "%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(info.vcodec)s|%(info.acodec)s",
         "--progress-template", "postprocess:@@S|%(progress.status)s|%(progress.postprocessor)s",
         "--print", "before_dl:@@I|%(.{title,height,width,duration,channel,uploader,thumbnail})j", "--print", "before_dl:@@N|%(filename)s", "--print", "after_move:@@F|%(filepath)s"]
-    if rate_kb(s):
-        a += ["-r", f"{rate_kb(s)}K"]
+    rate = rate_kb(s) if rate is None else rate
+    if rate:
+        a += ["-r", f"{rate}K"]
     if s["chunk_mb"]:
         a += ["--http-chunk-size", f"{s['chunk_mb']}M"]
     if o.get("referer"):
@@ -384,9 +415,12 @@ class JsonJob(QObject):
     done = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, args, parent=None):
+    def __init__(self, args, parent=None, timeout=90):
         super().__init__(parent)
         self.cancelled = False
+        # Si el sitio no contesta, no se queda "Leyendo el enlace…" para siempre.
+        self.clock = QTimer(self, singleShot=True, interval=timeout * 1000, timeout=self._late)
+        self.clock.start()
         self.p = QProcess(self)
         self.p.setProcessEnvironment(env())
         self.p.finished.connect(self._end)
@@ -395,7 +429,7 @@ class JsonJob(QObject):
 
     def _err(self, e):
         if e == QProcess.FailedToStart and not self.cancelled:
-            self.failed.emit("No se pudo iniciar el motor de descargas.")
+            self.failed.emit(tr('No se pudo iniciar el motor de descargas.'))
             self.deleteLater()
 
     def _end(self, *_):
@@ -412,9 +446,61 @@ class JsonJob(QObject):
                 self.done.emit(data)
         self.deleteLater()
 
+    def _late(self):
+        if not self.cancelled and self.p.state() != QProcess.NotRunning:
+            self.cancel()
+            self.failed.emit(tr('El sitio tarda demasiado en responder. Inténtalo otra vez en un rato.'))
+
     def cancel(self):
         self.cancelled = True
+        self.clock.stop()
         kill_tree(self.p)
+
+
+def probe_timeout(target):
+    """Segundos de margen para leer un enlace: las listas y canales grandes tardan más."""
+    return 300 if is_list(target) else 90
+
+
+# ---------- actualización del motor (yt-dlp) ----------
+ENGINE_EVERY = 24 * 3600     # cada cuánto se busca un yt-dlp nuevo
+ENGINE_RETRY = 3600          # tras un fallo (sin conexión, etc.), cuándo se vuelve a intentar
+ENGINE_MAX = 10 * 60         # si pip tarda más que esto (red colgada), se corta: la cola no puede quedarse parada
+
+
+class EngineUpdate(QObject):
+    """Instala la última versión de yt-dlp con pip, en segundo plano."""
+    done = Signal(bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.ended = False
+        self.clock = QTimer(self, singleShot=True, interval=ENGINE_MAX * 1000, timeout=self._late)
+        self.clock.start()
+        self.p = QProcess(self)
+        self.p.setProcessEnvironment(env())
+        self.p.finished.connect(lambda code, _s: self._end(code == 0))
+        self.p.errorOccurred.connect(lambda e: self._end(False) if e == QProcess.FailedToStart else None)
+        self.p.start(python_exe(), ["-m", "pip", "install", "--no-input", "--disable-pip-version-check",
+                                    "--timeout", "30", "-U", "yt-dlp[default]"])
+
+    def _end(self, ok):
+        self.clock.stop()
+        if not self.ended:
+            self.ended = True
+            self.done.emit(ok)
+
+    def _late(self):
+        if not self.ended:
+            self.p.blockSignals(True)
+            kill_tree(self.p)
+            self._end(False)
+
+    def cancel(self):
+        self.ended = True
+        self.clock.stop()
+        self.p.blockSignals(True)
+        kill_tree(self.p, wait=True)
 
 
 # ---------- caché de enlaces ya leídos ----------
@@ -476,7 +562,7 @@ def look(s, target, parent):
     d = cache_get(s, target)
     if d:
         return Cached(d, parent)
-    j = JsonJob(probe_args(s, target), parent)
+    j = JsonJob(probe_args(s, target), parent, probe_timeout(target))
     j.done.connect(lambda d: cache_put(s, target, d))
     return j
 
@@ -501,6 +587,8 @@ class Manager(QObject):
     progress = Signal(int)    # solo avance
     finished = Signal(int)
     listed = Signal()         # se añadieron o quitaron elementos
+    engine_busy = Signal(bool)          # empieza (True) o termina (False) la actualización del motor
+    engine_done = Signal(bool, bool)    # bien o mal, y si la pidió el usuario
 
     def __init__(self, store, settings):
         super().__init__()
@@ -510,12 +598,17 @@ class Manager(QObject):
         self.was_quiet = quiet_now(settings)
         self.timer = QTimer(self, interval=5000, timeout=self.pump)
         self.timer.start()
+        self.engine, self.engine_failed = None, 0
+        self.engine_timer = QTimer(self, interval=15 * 60 * 1000, timeout=self.update_engine)
+        self.engine_timer.start()
+        QTimer.singleShot(45000, self.update_engine)   # al poco de abrir, sin estorbar al arranque
 
     def add(self, entries, options, start_at=0, hold=False):
-        for e in entries:
-            self.store.add(url=e["url"], title=e.get("title") or e["url"], channel=e.get("channel") or "",
-                           duration=e.get("duration") or 0, thumb=e.get("thumb") or "",
-                           options=json.dumps(options), status="pausada" if hold else "programada" if start_at else "espera", start_at=start_at)
+        # Todo de una vez: guardar cientos de vídeos uno a uno era lento.
+        status, opts, now = "pausada" if hold else "programada" if start_at else "espera", json.dumps(options), time.time()
+        self.store.add_many([dict(url=e["url"], title=e.get("title") or e["url"], channel=e.get("channel") or "",
+                                  duration=e.get("duration") or 0, thumb=e.get("thumb") or "", options=opts,
+                                  status=status, start_at=start_at, created=now) for e in entries])
         self.listed.emit()
         self.pump()
 
@@ -526,25 +619,43 @@ class Manager(QObject):
             self.requeue()
         for it in self.store.q("select id from items where status='programada' and start_at<=?", now):
             self.set(it["id"], "espera")
+        if self.engine:                               # mientras se cambia el motor no arranca nada
+            return
         free = 0 if self.s["mobile_block"] and self.mobile else self.s["concurrent"] - len(self.live)
         if free > 0:
-            for it in self.store.q("select * from items where status='espera' order by id limit ?", free):
-                self._start(it)
+            share = self.share()
+            rate = rate_kb(self.s, share)
+            for it in self.store.q("select * from items where status='espera' order by id limit ?", free + len(self.live)):
+                if it["id"] not in self.live and free > 0:     # una que se está cerrando aún sigue en live
+                    self._start(it, rate)
+                    free -= 1
+            # Si ahora bajan más a la vez, las que ya iban con más velocidad de la que les toca vuelven a empezar
+            # con su parte (siguen donde estaban), para no pasar del límite general.
+            fast = [st for st in self.live.values() if not st["stop"] and rate and st["rate"] and st["rate"] > rate * 1.2]
+            for st in fast:
+                st["stop"] = "cola"
+            kill_many([st["proc"] for st in fast])
+
+    def share(self):
+        """Cuántas descargas van a ir a la vez: las activas más las que esperan, sin pasar de las simultáneas."""
+        waiting = self.store.q("select count(*) n from items where status='espera'")[0]["n"]
+        return max(1, min(self.s["concurrent"], len(self.live) + waiting))
 
     def set(self, id_, status, **kw):
         self.store.update(id_, status=status, **kw)
         self.changed.emit(id_)
 
-    def _start(self, it):
+    def _start(self, it, rate=None):
         p = QProcess(self)
         p.setProcessEnvironment(env())
         st = self.live[it["id"]] = dict(proc=p, buf=b"", err="", file="", pct=it["progress"] or 0, speed=0, eta=0,
-                                        stage="Conectando", stop=None, audio=json.loads(it["options"])["mode"] == "audio")
+                                        stage=tr('Conectando'), stop=None, audio=json.loads(it["options"])["mode"] == "audio",
+                                        rate=rate_kb(self.s) if rate is None else rate)
         p.readyReadStandardOutput.connect(lambda i=it["id"]: self._read(i))
         p.readyReadStandardError.connect(lambda i=it["id"]: self._readerr(i))
         p.finished.connect(lambda code, _s, i=it["id"]: self._end(i, code))
         p.errorOccurred.connect(lambda e, i=it["id"]: self._end(i, -1) if e == QProcess.FailedToStart else None)
-        st["proc"].start(python_exe(), download_args(self.s, it))
+        st["proc"].start(python_exe(), download_args(self.s, it, st["rate"]))
         self.set(it["id"], "activa", error="")
 
     def _readerr(self, i):
@@ -574,11 +685,11 @@ class Manager(QObject):
                 elif f[6] == "none":
                     pct = 90 + pct * .1
             st["pct"] = min(99.5, max(st["pct"], pct))
-            st["speed"], st["eta"], st["stage"] = num(f[4]), num(f[5]), "Descargando"
+            st["speed"], st["eta"], st["stage"] = num(f[4]), num(f[5]), tr('Descargando')
             if not rate_kb(self.s):
                 st["top"] = max(st.get("top", 0), st["speed"])
         elif l.startswith("@@S|"):
-            st["stage"], st["speed"], st["eta"] = "Preparando el archivo", 0, 0
+            st["stage"], st["speed"], st["eta"] = tr('Preparando el archivo'), 0, 0
         elif l.startswith("@@I|"):
             try:
                 d = json.loads(l[4:])
@@ -618,8 +729,7 @@ class Manager(QObject):
     def requeue(self):
         for st in self.live.values():
             st["stop"] = st["stop"] or "cola"
-        for st in list(self.live.values()):
-            kill_tree(st["proc"])
+        kill_many([st["proc"] for st in self.live.values()])
 
     def set_mobile(self, on):
         self.mobile = on
@@ -629,23 +739,38 @@ class Manager(QObject):
 
     def pause(self, i):
         if i in self.live:
-            self.live[i]["stop"] = "pausa"
+            if self.live[i]["stop"] != "borrar":
+                self.live[i]["stop"] = "pausa"
             kill_tree(self.live[i]["proc"])
         else:
             self.set(i, "pausada")
 
     def resume(self, i):
+        if i in self.live:                  # se estaba pausando: al cerrarse vuelve a la cola
+            if self.live[i]["stop"] in ("pausa", "cola"):
+                self.live[i]["stop"] = "cola"
+            return
         self.set(i, "espera", start_at=0)
         self.pump()
 
     def remove(self, i):
-        if i in self.live:
-            self.live[i]["stop"] = "borrar"
-            kill_tree(self.live[i]["proc"])
-        else:
-            self._drop(i)
+        self.remove_many([i])
 
-    def _drop(self, i):
+    def remove_many(self, ids):
+        """Quita varias de golpe: la lista se vuelve a pintar una sola vez."""
+        stopping = []
+        for i in ids:
+            if i in self.live:
+                self.live[i]["stop"] = "borrar"
+                stopping.append(self.live[i]["proc"])
+        kill_many(stopping)
+        rest = [i for i in ids if i not in self.live]
+        for i in rest:
+            self._drop(i, quiet=True)
+        if rest:
+            self.listed.emit()
+
+    def _drop(self, i, quiet=False):
         """Quita el elemento y los restos a medio bajar; nunca un archivo terminado."""
         it = self.store.item(i)
         if it and it["status"] != "lista" and it["file"]:
@@ -658,26 +783,63 @@ class Manager(QObject):
             except OSError:
                 pass
         self.store.run("delete from items where id=?", i)
-        self.listed.emit()
+        if not quiet:
+            self.listed.emit()
 
     def pause_all(self):
-        # Primero las que esperan, para que no arranquen al liberar hueco.
-        for it in self.store.q("select id from items where status='espera'"):
-            self.set(it["id"], "pausada")
-        for i in list(self.live):
-            self.pause(i)
+        # Primero las que esperan, para que no arranquen al liberar hueco. Todo en una orden y un repintado.
+        self.store.run("update items set status='pausada' where status='espera'")
+        for st in self.live.values():
+            if st["stop"] != "borrar":
+                st["stop"] = "pausa"
+        kill_many([st["proc"] for st in self.live.values()])
+        self.listed.emit()
 
     def resume_all(self):
-        for it in self.store.q("select id from items where status in ('pausada','error')"):
-            self.set(it["id"], "espera", start_at=0)
+        self.store.run("update items set status='espera', start_at=0 where status in ('pausada','error')")
+        for st in self.live.values():
+            if st["stop"] == "pausa":
+                st["stop"] = "cola"
+        self.listed.emit()
+        self.pump()
+
+    def update_engine(self, manual=False):
+        """Pone al día yt-dlp. Solo con la cola parada; si no, se intenta en la siguiente vuelta.
+        Devuelve True si ha empezado."""
+        now = time.time()
+        if self.engine or self.live:
+            return False
+        if not manual and (not self.s["motor_auto"] or now - self.s["motor_checked"] < ENGINE_EVERY
+                           or now - self.engine_failed < ENGINE_RETRY or self.s["mobile_block"] and self.mobile):
+            return False
+        self.engine = EngineUpdate(self)
+        self.engine.done.connect(lambda ok: self._engine_end(ok, manual))
+        self.engine_busy.emit(True)
+        return True
+
+    def _engine_end(self, ok, manual):
+        self.engine.deleteLater()
+        self.engine = None
+        if ok:
+            self.s.put("motor_checked", time.time())
+        else:
+            self.engine_failed = time.time()
+        self.engine_busy.emit(False)
+        self.engine_done.emit(ok, manual)
         self.pump()
 
     def shutdown(self):
         self.timer.stop()
+        self.engine_timer.stop()
+        if self.engine:
+            # Cortar pip a medias puede dejar yt-dlp roto: se espera a que acabe (suele tardar segundos).
+            self.engine.p.blockSignals(True)
+            if not self.engine.p.waitForFinished(90000):
+                self.engine.cancel()
         self.store.run("update items set status='pausada' where status='activa'")
-        for st in list(self.live.values()):
+        for st in self.live.values():
             st["proc"].blockSignals(True)
-            kill_tree(st["proc"])
+        kill_many([st["proc"] for st in self.live.values()], wait=True)
 
 
 # ---------- Estudio (ffmpeg) ----------
@@ -768,7 +930,7 @@ class Converter(QObject):
         self.err, self.length, self.stopped = "", length, False
         ff = tool("ffmpeg")
         if not ff:
-            self.done.emit(row, "", "No encuentro ffmpeg. Vuelve a ejecutar el instalador.")
+            self.done.emit(row, "", tr('No encuentro ffmpeg. Vuelve a ejecutar el instalador.'))
             return self._next()
         Path(dst).parent.mkdir(parents=True, exist_ok=True)
         self.p = QProcess(self)
@@ -797,13 +959,13 @@ class Converter(QObject):
             self.done.emit(row, dst, "")
         else:
             Path(dst).unlink(missing_ok=True)
-            last = [l for l in self.err.splitlines() if l.strip()][-1:] or ["Error desconocido"]
-            self.done.emit(row, "", "Cancelado" if self.stopped else last[0][:300])
+            last = [l for l in self.err.splitlines() if l.strip()][-1:] or [tr('Error desconocido')]
+            self.done.emit(row, "", tr('Cancelado') if self.stopped else last[0][:300])
         self._next()
 
     def stop(self):
         for row, *_ in self.queue:
-            self.done.emit(row, "", "Cancelado")
+            self.done.emit(row, "", tr('Cancelado'))
         self.queue.clear()
         if self.p:
             self.stopped = True

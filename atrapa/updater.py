@@ -89,7 +89,7 @@ class Updater(QObject):
         if self.rep or not manual and not self.app.s["updates"]:
             return
         if manual:
-            self.said.emit("Buscando…")
+            self.said.emit(tr('Buscando…'))
         self.rep = self.ask(API, b"application/vnd.github+json")
         self.rep.finished.connect(lambda: self.answer(manual))
 
@@ -98,21 +98,21 @@ class Updater(QObject):
         rep.deleteLater()
         code = rep.attribute(QNetworkRequest.HttpStatusCodeAttribute)
         if rep.error() != QNetworkReply.NoError and code != 404:
-            return self.said.emit("No se pudo comprobar. Inténtalo más tarde." if manual else "")
+            return self.said.emit(tr('No se pudo comprobar. Inténtalo más tarde.') if manual else "")
         try:
             new = read_release(json.loads(bytes(rep.readAll()))) if code != 404 else None
         except ValueError:
             new = None
         if not new or not manual and new["version"] == self.app.s["skip_version"]:
-            return self.said.emit("Tienes la última versión" if manual else "")
+            return self.said.emit(tr('Tienes la última versión') if manual else "")
         fresh = not self.new or self.new["version"] != new["version"]
         self.new = new
-        self.said.emit(f"Hay una versión nueva: {new['version']}")
+        self.said.emit(trf('Hay una versión nueva: {0}', new['version']))
         self.found.emit()
         if manual:
             self.offer()
         elif fresh:
-            self.app.toast(f"Atrapa {new['version']} disponible", "Abre Atrapa y pulsa Actualizar, a la izquierda.")
+            self.app.toast(trf('Atrapa {0} disponible', new['version']), tr('Abre Atrapa y pulsa Actualizar, a la izquierda.'))
 
     def offer(self):
         UpdateDialog(self).exec()
@@ -122,14 +122,14 @@ class UpdateDialog(QDialog):
     def __init__(self, up):
         super().__init__(up.app)
         self.up, self.app, self.new, self.rep, self.out = up, up.app, up.new, None, None
-        self.setWindowTitle("Actualizar Atrapa")
+        self.setWindowTitle(tr('Actualizar Atrapa'))
         self.setMinimumWidth(540)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 22, 24, 20)
         v.setSpacing(12)
-        v.addWidget(label(f"Atrapa {self.new['version']} ya está aquí", "h1"))
-        v.addWidget(label(f"Tienes la {core.VERSION}. Tus descargas y ajustes se conservan.", "dim", True))
-        notes = QPlainTextEdit(re.sub(r"(?m)^#+\s*|\*\*", "", self.new["notes"]) or "Mejoras y correcciones.", readOnly=True)
+        v.addWidget(label(trf('Atrapa {0} ya está aquí', self.new['version']), "h1"))
+        v.addWidget(label(trf('Tienes la {0}. Tus descargas y ajustes se conservan.', core.VERSION), "dim", True))
+        notes = QPlainTextEdit(re.sub(r"(?m)^#+\s*|\*\*", "", self.new["notes"]) or tr('Mejoras y correcciones.'), readOnly=True)
         notes.setFixedHeight(170)
         v.addWidget(notes)
         self.bar, self.msg = QProgressBar(maximum=1000, textVisible=False), label("", "dim", True)
@@ -137,8 +137,8 @@ class UpdateDialog(QDialog):
         self.msg.hide()
         v.addWidget(self.bar)
         v.addWidget(self.msg)
-        self.skip, self.later = button("Saltar esta versión", self.ignore), button("Más tarde", self.reject)
-        self.go = button("Actualizar", self.start, True)
+        self.skip, self.later = button(tr('Saltar esta versión'), self.ignore), button(tr('Más tarde'), self.reject)
+        self.go = button(tr('Actualizar'), self.start, True)
         v.addLayout(row(self.skip, None, self.later, self.go))
 
     def ignore(self):
@@ -155,23 +155,25 @@ class UpdateDialog(QDialog):
 
     def start(self):
         if self.app.pages["estudio"].c.p:
-            return self.say("Espera a que termine la conversión del Estudio.", True)
+            return self.say(tr('Espera a que termine la conversión del Estudio.'), True)
+        if self.app.m.engine:
+            return self.say(tr('Se está actualizando el motor de descargas. Inténtalo en un minuto.'), True)
         self.fetch(SMALL if SMALL in self.new["files"] else FULL)
 
     def fetch(self, name):
         if name not in self.new["files"]:
-            return self.fail("A esta versión le falta el instalador. Inténtalo más tarde.")
+            return self.fail(tr('A esta versión le falta el instalador. Inténtalo más tarde.'))
         self.name, self.file = name, self.new["files"][name]
         self.skip.setEnabled(False)
         self.go.setEnabled(False)
-        self.later.setText("Cancelar")
+        self.later.setText(tr('Cancelar'))
         shutil.rmtree(BOX, ignore_errors=True)
         BOX.mkdir(parents=True, exist_ok=True)
         self.path, self.sha = BOX / name, hashlib.sha256()
         self.out = open(self.path, "wb")
         self.bar.setValue(0)
         self.bar.show()
-        self.say("Descargando la actualización…")
+        self.say(tr('Descargando la actualización…'))
         self.rep = self.up.ask(self.file["url"], b"application/octet-stream")
         self.rep.readyRead.connect(self.read)
         self.rep.finished.connect(self.done_)
@@ -184,7 +186,7 @@ class UpdateDialog(QDialog):
         if size:
             got = self.out.tell()
             self.bar.setValue(min(1000, int(1000 * got / size)))
-            self.say(f"Descargando la actualización: {fmt_size(got)} de {fmt_size(size)}")
+            self.say(trf('Descargando la actualización: {0} de {1}', fmt_size(got), fmt_size(size)))
 
     def done_(self):
         rep, self.rep = self.rep, None
@@ -195,16 +197,16 @@ class UpdateDialog(QDialog):
         self.out.close()
         rep.deleteLater()
         if rep.error() != QNetworkReply.NoError:
-            return self.fail("No se pudo descargar. Revisa la conexión e inténtalo otra vez.")
+            return self.fail(tr('No se pudo descargar. Revisa la conexión e inténtalo otra vez.'))
         if self.sha.hexdigest() != self.file["sha"]:
-            return self.fail("La descarga llegó dañada y no se ha instalado. Inténtalo otra vez.")
+            return self.fail(tr('La descarga llegó dañada y no se ha instalado. Inténtalo otra vez.'))
         if self.name == FULL:
             self.accept()
             return self.app.leave_for(str(self.path), [])
         try:
             ok = install_small(self.path)
         except (OSError, ValueError, KeyError, TypeError, SyntaxError, zipfile.BadZipFile):
-            return self.fail("No se pudo instalar. No se ha cambiado nada.")
+            return self.fail(tr('No se pudo instalar. No se ha cambiado nada.'))
         if not ok:
             return self.fetch(FULL)
         self.accept()
@@ -214,10 +216,10 @@ class UpdateDialog(QDialog):
         shutil.rmtree(BOX, ignore_errors=True)
         self.bar.hide()
         self.say(text, True)
-        self.go.setText("Reintentar")
+        self.go.setText(tr('Reintentar'))
         self.go.setEnabled(True)
         self.skip.setEnabled(True)
-        self.later.setText("Más tarde")
+        self.later.setText(tr('Más tarde'))
 
     def reject(self):
         if self.rep:

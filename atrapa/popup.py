@@ -40,7 +40,7 @@ class Popup(QWidget):
         self.app, self.job, self.url, self.entry, self.kind = app, None, "", None, "video"
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)       # no te quita el foco de lo que estés haciendo
-        self.setWindowTitle("Enlace copiado")
+        self.setWindowTitle(tr('Enlace copiado'))
         self.setFixedWidth(self.W)
         f = QFrame(objectName="popup")
         out = QVBoxLayout(self)
@@ -49,8 +49,8 @@ class Popup(QWidget):
         v = QVBoxLayout(f)
         v.setContentsMargins(14, 10, 14, 14)
         v.setSpacing(9)
-        self.more, self.x = self._icon("Más opciones", self.menu), self._icon("Cerrar", self.leave)
-        head = label("Enlace copiado", "h3")
+        self.more, self.x = self._icon(tr('Más opciones'), self.menu), self._icon(tr('Cerrar'), self.leave)
+        head = label(tr('Enlace copiado'), "h3")
         v.addLayout(row(QLabel(pixmap=style.pix(style.LOGO, 22)), head, None, self.more, self.x))
         self.left = QProgressBar(maximum=1000, value=1000, textVisible=False)
         self.left.setStyleSheet("min-height: 3px; max-height: 3px;")
@@ -65,11 +65,11 @@ class Popup(QWidget):
         v.addLayout(row(self.site, None))
         v.addWidget(self.title)
         v.addWidget(self.sub)
-        self.fmt = button("", self.formats, tip="Cambiar formato, calidad o carpeta")
+        self.fmt = button("", self.formats, tip=tr('Cambiar formato, calidad o carpeta'))
         self.fmt.setStyleSheet("text-align: left;")
         v.addWidget(self.fmt)
         self.go = button("", self.download, True)
-        self.later = self._icon("Guardar para después", self.keep)
+        self.later = self._icon(tr('Guardar para después'), self.keep)
         self.later.setObjectName("")
         self.later.setFixedSize(40, 36)
         self.go.setMinimumHeight(36)
@@ -96,7 +96,7 @@ class Popup(QWidget):
             b.setIcon(style.icon(n, c["dim"]))
         self.go.setIcon(style.icon("bajar", c["onaccent"]))
         self.site.setText(site)
-        self.title.setText("Leyendo el enlace…")
+        self.title.setText(tr('Leyendo el enlace…'))
         self.sub.setText(url.split("//", 1)[-1])
         self.pic.setPixmap(style.icon("video", c["dim"]).pixmap(44, 44))
         self.sync()
@@ -127,7 +127,7 @@ class Popup(QWidget):
         home = self.app.pages["inicio"]
         self.fmt.setText("  " + home.opt.summary() + "  ·  " + home.folder.text().strip())
         have = self.entry and self.app.have(self.entry["url"], home.opt.mode.currentData())
-        self.go.setText({"lista": " Elegir vídeos", "error": " Abrir en Atrapa"}.get(self.kind, " Descargar otra vez" if have else " Descargar ahora"))
+        self.go.setText({"lista": tr(" Elegir vídeos"), "error": tr(" Abrir en Atrapa")}.get(self.kind, tr(" Descargar otra vez") if have else tr(" Descargar ahora")))
         self.later.setVisible(self.kind == "video")
         self.fmt.setVisible(self.kind != "error")
 
@@ -136,27 +136,27 @@ class Popup(QWidget):
         if d.get("_type") == "playlist":
             es = [e for e in d.get("entries") or [] if e]
             if not es:
-                return self.fail("No he encontrado vídeos en este enlace.")
+                return self.fail(tr('No he encontrado vídeos en este enlace.'))
             if len(es) == 1:
                 self.entry = entry(es[0], d)
             else:
-                self.kind, self.entry = "lista", dict(entry(es[0], d), title=d.get("title") or "Lista")
-                self.sub.setText(f"Lista con {len(es)} vídeos")
+                self.kind, self.entry = "lista", dict(entry(es[0], d), title=d.get("title") or tr('Lista'))
+                self.sub.setText(trf('Lista con {0} vídeos', len(es)))
         else:
             self.entry = entry(d)
         e = self.entry
         self.title.setText(QFontMetrics(self.title.font()).elidedText(e["title"], Qt.ElideRight, (self.W - 40) * 2 - 30))
         self.title.setToolTip(e["title"])
         if self.kind == "video":
-            self.sub.setText("  ·  ".join(x for x in (e["channel"], "En directo" if d.get("is_live") else fmt_time(e["duration"]),
-                                                     "Ya lo tienes" if self.app.have(e["url"], self.app.pages["inicio"].opt.mode.currentData()) else "") if x))
+            self.sub.setText("  ·  ".join(x for x in (e["channel"], tr('En directo') if d.get("is_live") else fmt_time(e["duration"]),
+                                                     tr('Ya lo tienes') if self.app.have(e["url"], self.app.pages["inicio"].opt.mode.currentData()) else "") if x))
         self.picture()
         self.sync()
         self.place()
 
     def fail(self, e):
         self.job, self.kind = None, "error"
-        self.title.setText("No he podido leer este enlace")
+        self.title.setText(tr('No he podido leer este enlace'))
         self.sub.setText(e.split("\n")[0])
         self.sub.setToolTip(e)
         self.sync()
@@ -207,10 +207,10 @@ class Popup(QWidget):
 
     def formats(self):
         home, m = self.app.pages["inicio"], QMenu(self)
-        for text, mode, f, q in (("Vídeo MP4, máxima calidad", "video", "mp4", "max"), ("Vídeo MP4, 1080p", "video", "mp4", "1080"),
-                                 ("Vídeo MP4, 720p", "video", "mp4", "720"), (None,) * 4, ("Audio MP3, 320 kbps", "audio", "mp3", "320"),
-                                 ("Audio MP3, 192 kbps", "audio", "mp3", "192"), ("Audio MP3, 128 kbps", "audio", "mp3", "128"),
-                                 ("Audio M4A, 256 kbps", "audio", "m4a", "256")):
+        for text, mode, f, q in ((tr('Vídeo MP4, máxima calidad'), "video", "mp4", "max"), (tr('Vídeo MP4, 1080p'), "video", "mp4", "1080"),
+                                 (tr('Vídeo MP4, 720p'), "video", "mp4", "720"), (None,) * 4, (tr('Audio MP3, 320 kbps'), "audio", "mp3", "320"),
+                                 (tr('Audio MP3, 192 kbps'), "audio", "mp3", "192"), (tr('Audio MP3, 128 kbps'), "audio", "mp3", "128"),
+                                 (tr('Audio M4A, 256 kbps'), "audio", "m4a", "256")):
             if text is None:
                 m.addSeparator()
                 continue
@@ -218,17 +218,17 @@ class Popup(QWidget):
             a.setCheckable(True)
             a.setChecked(home.opt.current() == (mode, f, q))
         m.addSeparator()
-        sub = m.addMenu("Guardar en")
+        sub = m.addMenu(tr('Guardar en'))
         for f in ["", *self.app.s["recent_folders"]]:
-            a = sub.addAction(f or Path(self.app.s["folder"]).name + " (la de siempre)", lambda f=f: (home.set_folder(f), self.sync()))
+            a = sub.addAction(f or Path(self.app.s["folder"]).name + tr(' (la de siempre)'), lambda f=f: (home.set_folder(f), self.sync()))
             a.setCheckable(True)
             a.setChecked(self.app.s["quick_folder"] == f)
         m.exec(self.fmt.mapToGlobal(self.fmt.rect().topLeft()) - QPoint(0, m.sizeHint().height()))
 
     def menu(self):
         m = QMenu(self)
-        m.addAction("Abrir Atrapa", lambda: (self.leave(), self.app.front()))
+        m.addAction(tr('Abrir Atrapa'), lambda: (self.leave(), self.app.front()))
         m.addSeparator()
-        m.addAction("No avisar durante 1 hora", lambda: (self.leave(), self.app.mute(3600)))
-        m.addAction("No avisar más", lambda: (self.leave(), self.app.pages["ajustes"].clip.setChecked(False)))
+        m.addAction(tr('No avisar durante 1 hora'), lambda: (self.leave(), self.app.mute(3600)))
+        m.addAction(tr('No avisar más'), lambda: (self.leave(), self.app.pages["ajustes"].clip.setChecked(False)))
         m.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))

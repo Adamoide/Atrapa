@@ -45,7 +45,7 @@ class Browser(Page):
             from PySide6.QtWebEngineWidgets import QWebEngineView
         except ImportError as e:
             if not self.v.count():
-                self.v.addWidget(label(f"No se pudo abrir el navegador: {e}", "bad", True))
+                self.v.addWidget(label(trf('No se pudo abrir el navegador: {0}', e), "bad", True))
             return
         page, Info, New = self, QWebEngineUrlRequestInfo, QWebEngineNewWindowRequest
 
@@ -77,14 +77,14 @@ class Browser(Page):
         self.web.newWindowRequested.connect(lambda r: self.window(r.requestedUrl(), r.isUserInitiated(), r.destination() in
                                             (New.DestinationType.InNewWindow, New.DestinationType.InNewDialog)))
         self.view.setPage(self.web)
-        self.addr = QLineEdit(placeholderText="Escribe una dirección o busca")
+        self.addr = QLineEdit(placeholderText=tr('Escribe una dirección o busca'))
         self.addr.returnPressed.connect(self.nav)
         self.view.urlChanged.connect(self.moved)
         self.view.titleChanged.connect(self.remember)
         self.view.loadFinished.connect(self.loaded)
         c = self.app.colors()
         self.star, self.books = QPushButton(), QPushButton()
-        for b, ic, tip, f in ((self.star, "estrella", "Guardar en marcadores", self.mark), (self.books, "mas", "Marcadores e historial", self.menu)):
+        for b, ic, tip, f in ((self.star, "estrella", tr('Guardar en marcadores'), self.mark), (self.books, "mas", tr('Marcadores e historial'), self.menu)):
             b.setIcon(style.icon(ic, c["dim"], c["accent"]))
             b.setToolTip(tip)
             b.setAccessibleName(tip)
@@ -92,13 +92,13 @@ class Browser(Page):
             b.setStyleSheet("padding: 7px 0;")
             b.clicked.connect(lambda *_, f=f: f())
         self.star.setCheckable(True)
-        self.seen = button("", self.pick, tip="Vídeos y audios encontrados en esta página")
+        self.seen = button("", self.pick, tip=tr('Vídeos y audios encontrados en esta página'))
         self.seen.hide()
-        self.v.addLayout(row(button("Atrás", self.view.back), button("Adelante", self.view.forward), button("Recargar", self.view.reload),
-                             self.addr, self.star, self.books, self.seen, button("Descargar esta página", self.grab, True)))
+        self.v.addLayout(row(button(tr('Atrás'), self.view.back), button(tr('Adelante'), self.view.forward), button(tr('Recargar'), self.view.reload),
+                             self.addr, self.star, self.books, self.seen, button(tr('Descargar esta página'), self.grab, True)))
         self.bar = QFrame(objectName="notice")
         self.bar_text, self.bar_go = label("", None, True), button("", lambda: None)
-        h = row(self.bar_text, self.bar_go, button("Cerrar", self.bar.hide), margins=(12, 6, 8, 6))
+        h = row(self.bar_text, self.bar_go, button(tr('Cerrar'), self.bar.hide), margins=(12, 6, 8, 6))
         h.setStretch(0, 1)
         self.bar.setLayout(h)
         self.bar.hide()
@@ -136,7 +136,7 @@ class Browser(Page):
 
     def count(self):
         n = len(self.found) + bool(self.s["detect"] and site_of(self.view.url().toString()))
-        self.seen.setText("Vídeo detectado" if n == 1 else f"{n} vídeos detectados")
+        self.seen.setText(tr('Vídeo detectado') if n == 1 else trf('{0} vídeos detectados', n))
         self.seen.setVisible(n > 0)
 
     def pick(self):
@@ -159,7 +159,7 @@ class Browser(Page):
             return
         other = base(u.host()) != base(self.view.url().host())
         if self.s["popblock"] and (not user or separate and other):
-            return self.notice(f"Ventana emergente bloqueada: {u.host()}", "Abrir", lambda: self.view.setUrl(u))
+            return self.notice(trf('Ventana emergente bloqueada: {0}', u.host()), tr('Abrir'), lambda: self.view.setUrl(u))
         self.view.setUrl(u)
 
     def notice(self, text, action, slot):
@@ -185,7 +185,7 @@ class Browser(Page):
         if not ok and self.upgraded:
             u, self.upgraded = QUrl(self.upgraded), ""
             if u.host() == self.view.url().host() or not self.view.url().host():
-                self.notice(f"{u.host()} no funciona con conexión cifrada.", "Abrir sin cifrar", lambda: (self.plain.add(u.host()), self.view.setUrl(u)))
+                self.notice(trf('{0} no funciona con conexión cifrada.', u.host()), tr('Abrir sin cifrar'), lambda: (self.plain.add(u.host()), self.view.setUrl(u)))
         elif ok:
             self.upgraded = ""
 
@@ -206,14 +206,14 @@ class Browser(Page):
 
     def menu(self):
         m = QMenu(self)
-        for head, sql in (("Marcadores", "select * from marks order by title collate nocase limit 25"), ("Historial reciente", "select * from history order by seen desc limit 15")):
+        for head, sql in ((tr('Marcadores'), "select * from marks order by title collate nocase limit 25"), (tr('Historial reciente'), "select * from history order by seen desc limit 15")):
             m.addSection(head)
             m.addAction(head).setEnabled(False)
             items = self.store.q(sql)
             for i in items:
                 m.addAction(i["title"][:60].replace("&", "&&"), lambda u=i["url"]: self.view.setUrl(QUrl(u)))
             if not items:
-                m.addAction("Vacío").setEnabled(False)
+                m.addAction(tr('Vacío')).setEnabled(False)
         m.exec(self.books.mapToGlobal(self.books.rect().bottomLeft()))
 
     def nav(self):
