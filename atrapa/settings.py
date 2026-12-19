@@ -83,7 +83,7 @@ class Proxies(QDialog):
         v.setContentsMargins(22, 20, 22, 18)
         v.addWidget(label(tr('Un proxy por línea'), "h2"))
         v.addWidget(label(tr('Cada descarga usará el siguiente de la lista. Si está vacía, se usa el proxy normal.'), "dim", True))
-        self.box = QPlainTextEdit("\n".join(page.s["proxies"]), placeholderText="http://servidor:puerto\nsocks5://servidor:puerto")
+        self.box = QPlainTextEdit("\n".join(page.s["proxies"]), placeholderText=tr('http://servidor:puerto') + "\n" + tr('socks5://servidor:puerto'))
         v.addWidget(self.box, 1)
         self.msg = label("", "bad", True)
         v.addWidget(self.msg)
@@ -312,10 +312,10 @@ class SettingsPage(Page):
         self.switch(c, "quiet", "luna", tr('Horario tranquilo'), tr('Descargar más despacio durante unas horas'), self.sync_quiet)
         a, b = self.clock("quiet_from"), self.clock("quiet_to")
         box = QWidget()
-        box.setLayout(row(label(tr('De')), a, label("a"), b, self.spin("quiet_kb", " KB/s", step=50, after=self.app.m.pump)))
+        box.setLayout(row(label(tr('De')), a, label(tr('a')), b, self.spin("quiet_kb", " KB/s", step=50, after=self.app.m.pump)))
         self.hours = self.add(c, "reloj", tr('Horas y velocidad'), "", box)
         c = self.card(tr('Avanzado'), tr('Proxy'))
-        self.add(c, "llave", tr('Proxy'), tr('Déjalo vacío para no usar ninguno'), self.text("proxy", "http://servidor:puerto", valid_proxy))
+        self.add(c, "llave", tr('Proxy'), tr('Déjalo vacío para no usar ninguno'), self.text("proxy", tr('http://servidor:puerto'), valid_proxy))
         self.rot = self.add(c, "girar", tr('Rotación de proxy'), "", button(tr('Editar'), self.edit_proxies))
         c = self.card(tr('Avanzado'), tr('Restricciones por país'))
         self.switch(c, "geo", "navegador", tr('Saltar el bloqueo geográfico'), tr('Intenta que el sitio te vea en otro país. Solo funciona en algunos; para el resto hace falta un proxy'), self.sync_geo)
@@ -479,7 +479,7 @@ class SettingsPage(Page):
     def sizes(self):
         for line, p in ((self.cache, core.CACHE), (self.pics, self.app.thumbs.dir)):
             n, b = core.folder_size(p)
-            line.say(f"{n} {'elemento' if n == 1 else 'elementos'}, {fmt_size(b)}")
+            line.say(trf('{0} elemento, {1}', n, fmt_size(b)) if n == 1 else trf('{0} elementos, {1}', n, fmt_size(b)))
 
     @staticmethod
     def empty_dir(p):

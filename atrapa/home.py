@@ -286,7 +286,7 @@ class RowPainter(QStyledItemDelegate):
             if live["speed"]:
                 bits.append(fmt_size(live["speed"]) + "/s")
             if live["eta"]:
-                bits.append("quedan " + fmt_time(live["eta"]))
+                bits.append(trf('quedan {0}', fmt_time(live["eta"])))
         elif s == "lista":
             bits.append(fmt_size(it["size"]))
         elif s == "programada":
@@ -530,7 +530,7 @@ class Home(Page):
         self.go_text()
 
     def go_text(self):
-        self.go.setText(" Cancelar" if self.job else " Descargar")
+        self.go.setText(" " + (tr('Cancelar') if self.job else tr('Descargar')))
 
     def stop(self):
         self.job.cancel()
@@ -791,7 +791,7 @@ class Home(Page):
     def picked_changed(self):
         n = len(self.list.items.checked)
         self.picked.setVisible(n > 0)
-        self.picked_n.setText(f"{n} seleccionada{'s' if n != 1 else ''}")
+        self.picked_n.setText(trf('{0} seleccionada', n) if n == 1 else trf('{0} seleccionadas', n))
         self.list.viewport().update()
 
     def pick_all(self):
@@ -821,7 +821,7 @@ class Home(Page):
     # ----- resultados de una lista o búsqueda
     def _results(self):
         f, v = card()
-        self.back = button(" Volver", self.clear)
+        self.back = button(" " + tr('Volver'), self.clear)
         self.list_name = label("", "h2")
         self.list_name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.filter = QLineEdit(placeholderText=tr('Filtrar por título'))

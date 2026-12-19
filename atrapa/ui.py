@@ -645,6 +645,11 @@ class Window(QMainWindow):
             if j:
                 j.cancel()
         self.popup.leave()
+        # Si se está actualizando el motor, cerrar espera a que acabe: mejor sin una ventana congelada a la vista.
+        self.hide()
+        self.tray.hide()
+        if self.after and getattr(self, "srv", None):
+            self.srv.close()              # la copia que se abrirá después ya no encuentra a esta
         live = list(self.m.live) if self.going_on else []
         self.m.shutdown()
         for i in live:
@@ -671,13 +676,14 @@ def main():
     # Una sola copia abierta: la segunda trae la primera al frente.
     name = "atrapa-" + str(core.DATA).replace("\\", "_").replace("/", "_").replace(":", "")
     updated = "--actualizado" in sys.argv
-    for _ in range(40 if updated or "--reinicio" in sys.argv else 1):   # tras actualizar o reiniciar, se espera a que se cierre la anterior
+    restart = updated or "--reinicio" in sys.argv    # tras actualizar o cambiar de idioma, se espera a que se cierre la anterior
+    for _ in range(40 if restart else 1):
         sock = QLocalSocket()
         sock.connectToServer(name)
         if not sock.waitForConnected(300):
             break
         sock.disconnectFromServer()
-        if updated:
+        if restart:
             time.sleep(.3)
     else:
         return 0
@@ -686,6 +692,7 @@ def main():
     srv.setSocketOptions(QLocalServer.UserAccessOption)
     srv.listen(name)
     w = Window()
+    w.srv = srv
     srv.newConnection.connect(lambda: (srv.nextPendingConnection().deleteLater(), w.front()))
     if "--bandeja" not in sys.argv or not QSystemTrayIcon.isSystemTrayAvailable():
         w.show()
