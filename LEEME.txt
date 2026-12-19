@@ -1,0 +1,17 @@
+ATRAPA 2.5
+Desarrollador: Adam
+
+Abre Atrapa desde el icono del escritorio, pega un enlace y pulsa Descargar.
+
+Tus descargas se guardan en Vídeos\Atrapa (se puede cambiar en Ajustes).
+¿Un sitio ha dejado de funcionar? Ajustes > Acerca de > Actualizar.
+¿No abre? Mira el archivo %APPDATA%\Atrapa\errores.log
+Para quitarlo: Ajustes > Acerca de > Desinstalar, o Configuración de Windows > Aplicaciones.
+
+Descarga solo contenido tuyo, libre o que tengas permiso para guardar.
+
+Incluye Python, Qt (PySide6, LGPL), yt-dlp, Deno y FFmpeg (GPL).
+Sus licencias están en la carpeta "licencias" y en la de cada componente.
+Código de FFmpeg: https://github.com/yt-dlp/FFmpeg-Builds
+
+Versiones nuevas: https://github.com/aratio-nipido/Atrapa/releases

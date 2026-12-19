@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.spec
+# Paquetes generados (se adjuntan a cada versión en Releases)
+*.exe
+Atrapa-actualizacion.zip
+# Componentes que trae el instalador
+bin/
+licencias/
+atrapa.nueva/
+atrapa.anterior/
