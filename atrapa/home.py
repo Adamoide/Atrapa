@@ -805,8 +805,7 @@ class Home(Page):
     def remove_picked(self):
         its = self.chosen()
         if self.app.ask(f"¿Quitar {len(its)} de la lista? Los archivos terminados se quedan en el disco."):
-            for i in its:
-                self.m.remove(i["id"])
+            self.m.remove_many([i["id"] for i in its])
 
     def trash(self, its):
         its = [i for i in its if i["status"] == "lista"]

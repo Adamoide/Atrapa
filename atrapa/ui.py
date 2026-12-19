@@ -274,7 +274,7 @@ class Following(Page):
         self.fetch(None, u)
 
     def fetch(self, fid, url):
-        j = core.JsonJob(core.probe_args(self.s, url, 20), self)
+        j = core.JsonJob(core.probe_args(self.s, url, 20), self, core.probe_timeout(url))
         self.jobs[url] = j
         j.done.connect(lambda d: self.got(fid, url, d))
         j.failed.connect(lambda e: self.fail(fid, url, e))

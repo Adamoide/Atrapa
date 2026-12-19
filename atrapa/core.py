@@ -130,6 +130,14 @@ class Store:
         keys = [k for k in kw if k in self.COLS]
         return self.run(f"insert into items({','.join(keys)}) values({','.join('?' * len(keys))})", *[kw[k] for k in keys])
 
+    def add_many(self, rows):
+        """Varios elementos con un solo guardado en disco."""
+        with self.db:
+            for kw in rows:
+                kw.setdefault("created", time.time())
+                keys = [k for k in kw if k in self.COLS]
+                self.db.execute(f"insert into items({','.join(keys)}) values({','.join('?' * len(keys))})", [kw[k] for k in keys])
+
     def update(self, id_, **kw):
         keys = [k for k in kw if k in self.COLS]
         if not keys:
@@ -231,15 +239,30 @@ def env():
     return e
 
 
-def kill_tree(proc):
-    if proc.state() == QProcess.NotRunning:
+def kill_tree(proc, wait=False):
+    """Corta un proceso y los que haya abierto. Sin wait no se espera: su señal finished llega después,
+    y así la ventana no se queda congelada al pausar o quitar varias descargas."""
+    kill_many([proc], wait)
+
+
+def kill_many(procs, wait=False):
+    procs = [p for p in procs if p.state() != QProcess.NotRunning]
+    if not procs:
         return
     if WIN:
-        subprocess.run(["taskkill", "/PID", str(proc.processId()), "/T", "/F"],
-                       creationflags=0x08000000, capture_output=True)
+        cmd = ["taskkill", "/T", "/F"]
+        for p in procs:
+            cmd += ["/PID", str(p.processId())]
+        if wait:
+            subprocess.run(cmd, creationflags=0x08000000, capture_output=True)
+        else:
+            subprocess.Popen(cmd, creationflags=0x08000000, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
-        proc.kill()
-    proc.waitForFinished(3000)
+        for p in procs:
+            p.kill()
+    if wait:
+        for p in procs:
+            p.waitForFinished(3000)
 
 
 def friendly(err):
@@ -387,9 +410,12 @@ class JsonJob(QObject):
     done = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, args, parent=None):
+    def __init__(self, args, parent=None, timeout=90):
         super().__init__(parent)
         self.cancelled = False
+        # Si el sitio no contesta, no se queda "Leyendo el enlace…" para siempre.
+        self.clock = QTimer(self, singleShot=True, interval=timeout * 1000, timeout=self._late)
+        self.clock.start()
         self.p = QProcess(self)
         self.p.setProcessEnvironment(env())
         self.p.finished.connect(self._end)
@@ -415,9 +441,20 @@ class JsonJob(QObject):
                 self.done.emit(data)
         self.deleteLater()
 
+    def _late(self):
+        if not self.cancelled and self.p.state() != QProcess.NotRunning:
+            self.cancel()
+            self.failed.emit("El sitio tarda demasiado en responder. Inténtalo otra vez en un rato.")
+
     def cancel(self):
         self.cancelled = True
+        self.clock.stop()
         kill_tree(self.p)
+
+
+def probe_timeout(target):
+    """Segundos de margen para leer un enlace: las listas y canales grandes tardan más."""
+    return 300 if is_list(target) else 90
 
 
 # ---------- actualización del motor (yt-dlp) ----------
@@ -447,7 +484,7 @@ class EngineUpdate(QObject):
     def cancel(self):
         self.ended = True
         self.p.blockSignals(True)
-        kill_tree(self.p)
+        kill_tree(self.p, wait=True)
 
 
 # ---------- caché de enlaces ya leídos ----------
@@ -509,7 +546,7 @@ def look(s, target, parent):
     d = cache_get(s, target)
     if d:
         return Cached(d, parent)
-    j = JsonJob(probe_args(s, target), parent)
+    j = JsonJob(probe_args(s, target), parent, probe_timeout(target))
     j.done.connect(lambda d: cache_put(s, target, d))
     return j
 
@@ -551,10 +588,11 @@ class Manager(QObject):
         QTimer.singleShot(45000, self.update_engine)   # al poco de abrir, sin estorbar al arranque
 
     def add(self, entries, options, start_at=0, hold=False):
-        for e in entries:
-            self.store.add(url=e["url"], title=e.get("title") or e["url"], channel=e.get("channel") or "",
-                           duration=e.get("duration") or 0, thumb=e.get("thumb") or "",
-                           options=json.dumps(options), status="pausada" if hold else "programada" if start_at else "espera", start_at=start_at)
+        # Todo de una vez: guardar cientos de vídeos uno a uno era lento.
+        status, opts, now = "pausada" if hold else "programada" if start_at else "espera", json.dumps(options), time.time()
+        self.store.add_many([dict(url=e["url"], title=e.get("title") or e["url"], channel=e.get("channel") or "",
+                                  duration=e.get("duration") or 0, thumb=e.get("thumb") or "", options=opts,
+                                  status=status, start_at=start_at, created=now) for e in entries])
         self.listed.emit()
         self.pump()
 
@@ -571,15 +609,16 @@ class Manager(QObject):
         if free > 0:
             share = self.share()
             rate = rate_kb(self.s, share)
-            for it in self.store.q("select * from items where status='espera' order by id limit ?", free):
-                self._start(it, rate)
+            for it in self.store.q("select * from items where status='espera' order by id limit ?", free + len(self.live)):
+                if it["id"] not in self.live and free > 0:     # una que se está cerrando aún sigue en live
+                    self._start(it, rate)
+                    free -= 1
             # Si ahora bajan más a la vez, las que ya iban con más velocidad de la que les toca vuelven a empezar
             # con su parte (siguen donde estaban), para no pasar del límite general.
             fast = [st for st in self.live.values() if not st["stop"] and rate and st["rate"] and st["rate"] > rate * 1.2]
             for st in fast:
                 st["stop"] = "cola"
-            for st in fast:
-                kill_tree(st["proc"])
+            kill_many([st["proc"] for st in fast])
 
     def share(self):
         """Cuántas descargas van a ir a la vez: las activas más las que esperan, sin pasar de las simultáneas."""
@@ -674,8 +713,7 @@ class Manager(QObject):
     def requeue(self):
         for st in self.live.values():
             st["stop"] = st["stop"] or "cola"
-        for st in list(self.live.values()):
-            kill_tree(st["proc"])
+        kill_many([st["proc"] for st in self.live.values()])
 
     def set_mobile(self, on):
         self.mobile = on
@@ -685,23 +723,38 @@ class Manager(QObject):
 
     def pause(self, i):
         if i in self.live:
-            self.live[i]["stop"] = "pausa"
+            if self.live[i]["stop"] != "borrar":
+                self.live[i]["stop"] = "pausa"
             kill_tree(self.live[i]["proc"])
         else:
             self.set(i, "pausada")
 
     def resume(self, i):
+        if i in self.live:                  # se estaba pausando: al cerrarse vuelve a la cola
+            if self.live[i]["stop"] in ("pausa", "cola"):
+                self.live[i]["stop"] = "cola"
+            return
         self.set(i, "espera", start_at=0)
         self.pump()
 
     def remove(self, i):
-        if i in self.live:
-            self.live[i]["stop"] = "borrar"
-            kill_tree(self.live[i]["proc"])
-        else:
-            self._drop(i)
+        self.remove_many([i])
 
-    def _drop(self, i):
+    def remove_many(self, ids):
+        """Quita varias de golpe: la lista se vuelve a pintar una sola vez."""
+        stopping = []
+        for i in ids:
+            if i in self.live:
+                self.live[i]["stop"] = "borrar"
+                stopping.append(self.live[i]["proc"])
+        kill_many(stopping)
+        rest = [i for i in ids if i not in self.live]
+        for i in rest:
+            self._drop(i, quiet=True)
+        if rest:
+            self.listed.emit()
+
+    def _drop(self, i, quiet=False):
         """Quita el elemento y los restos a medio bajar; nunca un archivo terminado."""
         it = self.store.item(i)
         if it and it["status"] != "lista" and it["file"]:
@@ -714,18 +767,24 @@ class Manager(QObject):
             except OSError:
                 pass
         self.store.run("delete from items where id=?", i)
-        self.listed.emit()
+        if not quiet:
+            self.listed.emit()
 
     def pause_all(self):
-        # Primero las que esperan, para que no arranquen al liberar hueco.
-        for it in self.store.q("select id from items where status='espera'"):
-            self.set(it["id"], "pausada")
-        for i in list(self.live):
-            self.pause(i)
+        # Primero las que esperan, para que no arranquen al liberar hueco. Todo en una orden y un repintado.
+        self.store.run("update items set status='pausada' where status='espera'")
+        for st in self.live.values():
+            if st["stop"] != "borrar":
+                st["stop"] = "pausa"
+        kill_many([st["proc"] for st in self.live.values()])
+        self.listed.emit()
 
     def resume_all(self):
-        for it in self.store.q("select id from items where status in ('pausada','error')"):
-            self.set(it["id"], "espera", start_at=0)
+        self.store.run("update items set status='espera', start_at=0 where status in ('pausada','error')")
+        for st in self.live.values():
+            if st["stop"] == "pausa":
+                st["stop"] = "cola"
+        self.listed.emit()
         self.pump()
 
     def update_engine(self, manual=False):
@@ -762,9 +821,9 @@ class Manager(QObject):
             if not self.engine.p.waitForFinished(90000):
                 self.engine.cancel()
         self.store.run("update items set status='pausada' where status='activa'")
-        for st in list(self.live.values()):
+        for st in self.live.values():
             st["proc"].blockSignals(True)
-            kill_tree(st["proc"])
+        kill_many([st["proc"] for st in self.live.values()], wait=True)
 
 
 # ---------- Estudio (ffmpeg) ----------
