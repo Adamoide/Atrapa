@@ -336,7 +336,8 @@ class SettingsPage(Page):
         c = self.card("Acerca de", "Motor de descargas")
         self.upd = button("Actualizar", self.update_engine)
         self.engine = self.add(c, "girar", "yt-dlp", "", self.upd)
-        c.layout().addWidget(label("Los sitios cambian a menudo. Si algo deja de descargarse, actualízalo.", "dim", True))
+        self.upd.setEnabled(not app.m.engine)
+        self.switch(c, "motor_auto", "siguiendo", "Actualizar el motor solo", "Una vez al día, cuando no hay descargas en marcha. Los sitios cambian a menudo")
         c = self.card("Acerca de", "Desinstalar")
         self.add(c, "borrar", "Quitar Atrapa de este equipo", "Tus vídeos y tu música se conservan", self.danger("Desinstalar", app.uninstall))
         self.sync_parts()
@@ -574,16 +575,20 @@ class SettingsPage(Page):
         p.start(core.python_exe(), ["-m", "yt_dlp", "--ignore-config", "--version"])
 
     def update_engine(self):
+        if self.app.m.engine:
+            return self.tell("Ya se está actualizando…")
         if self.app.m.live:
             return self.tell("Espera a que terminen las descargas o páusalas.")
-        self.upd.setEnabled(False)
-        self.tell("Actualizando…")
-        self.up = QProcess(self.app)
+        self.app.m.update_engine(manual=True)
 
-        def end(code, *_):
-            self.app.pages["ajustes"].upd.setEnabled(True)
-            self.version() if code == 0 else self.tell("No se pudo actualizar. Revisa la conexión a Internet.")
-        self.up.setProcessEnvironment(core.env())
-        self.up.finished.connect(end)
-        self.up.errorOccurred.connect(lambda e: e == QProcess.FailedToStart and end(1))
-        self.up.start(core.python_exe(), ["-m", "pip", "install", "--no-input", "--disable-pip-version-check", "-U", "yt-dlp[default]"])
+    def engine_busy(self, on):
+        page = self.app.pages["ajustes"]
+        page.upd.setEnabled(not on)
+        if on:
+            self.tell("Actualizando…")
+
+    def engine_done(self, ok, manual):
+        if ok:
+            self.version()
+        elif manual:
+            self.tell("No se pudo actualizar. Revisa la conexión a Internet.")

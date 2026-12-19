@@ -408,6 +408,9 @@ class Window(QMainWindow):
         self.updater = Updater(self)
         self.updater.said.connect(lambda t: self.pages["ajustes"].news.say(t))
         self.updater.found.connect(self.show_update)
+        # La página de ajustes se rehace al importar ajustes: se busca la que esté viva en cada aviso.
+        self.m.engine_busy.connect(lambda on: self.pages["ajustes"].engine_busy(on))
+        self.m.engine_done.connect(lambda ok, manual: self.pages["ajustes"].engine_done(ok, manual))
         self.apply_theme()
         self.goto("inicio")
         self.badge()

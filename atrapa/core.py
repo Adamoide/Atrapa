@@ -5,7 +5,7 @@ from urllib.parse import urlparse, parse_qs
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QStandardPaths, QTimer, Signal
 
 APP = "Atrapa"
-VERSION = "2.5.2"
+VERSION = "2.6"
 REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
 RUNTIME = 1                       # sube solo cuando cambian Python, Qt o ffmpeg: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
@@ -38,6 +38,7 @@ DEFAULTS = {
     "quiet": False, "quiet_from": "09:00", "quiet_to": "18:00", "quiet_kb": 500, "proxies": [], "geo": False, "geo_country": "",
     "timeout": 30, "retries": 10, "chunk_mb": 0, "hw": True, "bg_audio": True, "updates": True, "skip_version": "",
     "engine": "duckduckgo", "adblock": True, "popblock": True, "detect": True, "https": True,
+    "motor_auto": True, "motor_checked": 0.0,
 }
 TEMPLATES = [("Título", "%(title).150B [%(id)s].%(ext)s"),
              ("Canal - Título", "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),
@@ -276,10 +277,11 @@ def quiet_now(s, now=None):
     return a <= t < b if a <= b else t >= a or t < b
 
 
-def rate_kb(s):
-    """KB/s para cada descarga: el límite general se reparte entre las simultáneas."""
+def rate_kb(s, share=None):
+    """KB/s para cada descarga: el límite general se reparte entre las que bajan a la vez (share).
+    Sin share se supone que todos los huecos están ocupados."""
     tops = [x for x in (s["limit_kb"], s["quiet_kb"] if quiet_now(s) else 0) if x]
-    return max(10, min(tops) // s["concurrent"]) if tops else 0
+    return max(10, min(tops) // max(1, share or s["concurrent"])) if tops else 0
 
 
 def parts(s):
@@ -323,7 +325,7 @@ def probe_args(s, target, limit=None):
     return a + ["--", target]
 
 
-def download_args(s, item):
+def download_args(s, item, rate=None):
     o = json.loads(item["options"])
     if o["mode"] == "video" and s["force_mp4"]:
         o["format"] = "mp4"
@@ -344,8 +346,9 @@ def download_args(s, item):
         "%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(info.vcodec)s|%(info.acodec)s",
         "--progress-template", "postprocess:@@S|%(progress.status)s|%(progress.postprocessor)s",
         "--print", "before_dl:@@I|%(.{title,height,width,duration,channel,uploader,thumbnail})j", "--print", "before_dl:@@N|%(filename)s", "--print", "after_move:@@F|%(filepath)s"]
-    if rate_kb(s):
-        a += ["-r", f"{rate_kb(s)}K"]
+    rate = rate_kb(s) if rate is None else rate
+    if rate:
+        a += ["-r", f"{rate}K"]
     if s["chunk_mb"]:
         a += ["--http-chunk-size", f"{s['chunk_mb']}M"]
     if o.get("referer"):
@@ -414,6 +417,36 @@ class JsonJob(QObject):
 
     def cancel(self):
         self.cancelled = True
+        kill_tree(self.p)
+
+
+# ---------- actualización del motor (yt-dlp) ----------
+ENGINE_EVERY = 24 * 3600     # cada cuánto se busca un yt-dlp nuevo
+ENGINE_RETRY = 3600          # tras un fallo (sin conexión, etc.), cuándo se vuelve a intentar
+
+
+class EngineUpdate(QObject):
+    """Instala la última versión de yt-dlp con pip, en segundo plano."""
+    done = Signal(bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.ended = False
+        self.p = QProcess(self)
+        self.p.setProcessEnvironment(env())
+        self.p.finished.connect(lambda code, _s: self._end(code == 0))
+        self.p.errorOccurred.connect(lambda e: self._end(False) if e == QProcess.FailedToStart else None)
+        self.p.start(python_exe(), ["-m", "pip", "install", "--no-input", "--disable-pip-version-check",
+                                    "--timeout", "30", "-U", "yt-dlp[default]"])
+
+    def _end(self, ok):
+        if not self.ended:
+            self.ended = True
+            self.done.emit(ok)
+
+    def cancel(self):
+        self.ended = True
+        self.p.blockSignals(True)
         kill_tree(self.p)
 
 
@@ -501,6 +534,8 @@ class Manager(QObject):
     progress = Signal(int)    # solo avance
     finished = Signal(int)
     listed = Signal()         # se añadieron o quitaron elementos
+    engine_busy = Signal(bool)          # empieza (True) o termina (False) la actualización del motor
+    engine_done = Signal(bool, bool)    # bien o mal, y si la pidió el usuario
 
     def __init__(self, store, settings):
         super().__init__()
@@ -510,6 +545,10 @@ class Manager(QObject):
         self.was_quiet = quiet_now(settings)
         self.timer = QTimer(self, interval=5000, timeout=self.pump)
         self.timer.start()
+        self.engine, self.engine_failed = None, 0
+        self.engine_timer = QTimer(self, interval=15 * 60 * 1000, timeout=self.update_engine)
+        self.engine_timer.start()
+        QTimer.singleShot(45000, self.update_engine)   # al poco de abrir, sin estorbar al arranque
 
     def add(self, entries, options, start_at=0, hold=False):
         for e in entries:
@@ -526,25 +565,42 @@ class Manager(QObject):
             self.requeue()
         for it in self.store.q("select id from items where status='programada' and start_at<=?", now):
             self.set(it["id"], "espera")
+        if self.engine:                               # mientras se cambia el motor no arranca nada
+            return
         free = 0 if self.s["mobile_block"] and self.mobile else self.s["concurrent"] - len(self.live)
         if free > 0:
+            share = self.share()
+            rate = rate_kb(self.s, share)
             for it in self.store.q("select * from items where status='espera' order by id limit ?", free):
-                self._start(it)
+                self._start(it, rate)
+            # Si ahora bajan más a la vez, las que ya iban con más velocidad de la que les toca vuelven a empezar
+            # con su parte (siguen donde estaban), para no pasar del límite general.
+            fast = [st for st in self.live.values() if not st["stop"] and rate and st["rate"] and st["rate"] > rate * 1.2]
+            for st in fast:
+                st["stop"] = "cola"
+            for st in fast:
+                kill_tree(st["proc"])
+
+    def share(self):
+        """Cuántas descargas van a ir a la vez: las activas más las que esperan, sin pasar de las simultáneas."""
+        waiting = self.store.q("select count(*) n from items where status='espera'")[0]["n"]
+        return max(1, min(self.s["concurrent"], len(self.live) + waiting))
 
     def set(self, id_, status, **kw):
         self.store.update(id_, status=status, **kw)
         self.changed.emit(id_)
 
-    def _start(self, it):
+    def _start(self, it, rate=None):
         p = QProcess(self)
         p.setProcessEnvironment(env())
         st = self.live[it["id"]] = dict(proc=p, buf=b"", err="", file="", pct=it["progress"] or 0, speed=0, eta=0,
-                                        stage="Conectando", stop=None, audio=json.loads(it["options"])["mode"] == "audio")
+                                        stage="Conectando", stop=None, audio=json.loads(it["options"])["mode"] == "audio",
+                                        rate=rate_kb(self.s) if rate is None else rate)
         p.readyReadStandardOutput.connect(lambda i=it["id"]: self._read(i))
         p.readyReadStandardError.connect(lambda i=it["id"]: self._readerr(i))
         p.finished.connect(lambda code, _s, i=it["id"]: self._end(i, code))
         p.errorOccurred.connect(lambda e, i=it["id"]: self._end(i, -1) if e == QProcess.FailedToStart else None)
-        st["proc"].start(python_exe(), download_args(self.s, it))
+        st["proc"].start(python_exe(), download_args(self.s, it, st["rate"]))
         self.set(it["id"], "activa", error="")
 
     def _readerr(self, i):
@@ -672,8 +728,39 @@ class Manager(QObject):
             self.set(it["id"], "espera", start_at=0)
         self.pump()
 
+    def update_engine(self, manual=False):
+        """Pone al día yt-dlp. Solo con la cola parada; si no, se intenta en la siguiente vuelta.
+        Devuelve True si ha empezado."""
+        now = time.time()
+        if self.engine or self.live:
+            return False
+        if not manual and (not self.s["motor_auto"] or now - self.s["motor_checked"] < ENGINE_EVERY
+                           or now - self.engine_failed < ENGINE_RETRY or self.s["mobile_block"] and self.mobile):
+            return False
+        self.engine = EngineUpdate(self)
+        self.engine.done.connect(lambda ok: self._engine_end(ok, manual))
+        self.engine_busy.emit(True)
+        return True
+
+    def _engine_end(self, ok, manual):
+        self.engine.deleteLater()
+        self.engine = None
+        if ok:
+            self.s.put("motor_checked", time.time())
+        else:
+            self.engine_failed = time.time()
+        self.engine_busy.emit(False)
+        self.engine_done.emit(ok, manual)
+        self.pump()
+
     def shutdown(self):
         self.timer.stop()
+        self.engine_timer.stop()
+        if self.engine:
+            # Cortar pip a medias puede dejar yt-dlp roto: se espera a que acabe (suele tardar segundos).
+            self.engine.p.blockSignals(True)
+            if not self.engine.p.waitForFinished(90000):
+                self.engine.cancel()
         self.store.run("update items set status='pausada' where status='activa'")
         for st in list(self.live.values()):
             st["proc"].blockSignals(True)
