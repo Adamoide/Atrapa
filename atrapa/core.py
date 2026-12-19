@@ -5,8 +5,8 @@ from urllib.parse import urlparse, parse_qs
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QStandardPaths, QTimer, Signal
 
 APP = "Atrapa"
-VERSION = "2.5.1"
-REPO = "Adamoide/Atrapa"          # donde se publican las versiones
+VERSION = "2.5.2"
+REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
 RUNTIME = 1                       # sube solo cuando cambian Python, Qt o ffmpeg: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
 # Código del formulario de Formspree que recibe las opiniones. Vacío: no se pregunta nada al desinstalar.
