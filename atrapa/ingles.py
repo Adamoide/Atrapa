@@ -4,6 +4,7 @@ TEXTOS = {
     'Canal - Título': 'Channel - Title',
     'Fecha - Título': 'Date - Title',
     'Error desconocido': 'Unknown error',
+    'No se pudo convertir: {0}': 'Could not convert: {0}',
     'Escribe el tiempo como 1:23 o 0:01:23': 'Type the time like 1:23 or 0:01:23',
     'El sitio pide iniciar sesión. Entra en el Navegador de Atrapa y elige esa sesión en Ajustes > Avanzado.': 'The site asks you to sign in. Sign in with the Atrapa Browser and choose that session in Settings > Advanced.',
     'Este vídeo está protegido con DRM y no se puede descargar.': "This video is DRM-protected and can't be downloaded.",

@@ -914,6 +914,27 @@ def convert_args(src, dst, preset, start=None, end=None, height=0, quality=23, v
     return a + [str(dst)]
 
 
+def ffmpeg_error(err):
+    """La línea que explica el fallo. ffmpeg acaba con "Conversion failed!", que no dice nada."""
+    lines = [re.sub(r"^\[[^\]]*\]\s*", "", l.strip()) for l in err.splitlines()]
+    vague = ("conversion failed", "error while filtering", "nothing was written", "exiting normally")
+    useful = [l for l in lines if l and not l.lower().startswith(vague)]
+    picked = [l for l in useful if re.search(r"error|invalid|failed|not |unable|cannot|could not|no such", l, re.I)]
+    if not (picked or useful):
+        return tr('Error desconocido')
+    return trf('No se pudo convertir: {0}', (picked or useful)[-1])[:300]
+
+
+def ffmpeg_log(args, err):
+    """Guarda la salida completa de ffmpeg en errores.log para el informe de Ajustes."""
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        with open(DATA / "errores.log", "a", encoding="utf-8") as f:
+            f.write(f"\n--- Estudio {time.strftime('%Y-%m-%d %H:%M:%S')} ---\nffmpeg {' '.join(map(str, args))}\n{err[-6000:]}\n")
+    except OSError:
+        pass
+
+
 class Converter(QObject):
     progress = Signal(int, float)
     done = Signal(int, str, str)   # fila, archivo, error
@@ -966,8 +987,11 @@ class Converter(QObject):
             self.done.emit(row, dst, "")
         else:
             Path(dst).unlink(missing_ok=True)
-            last = [l for l in self.err.splitlines() if l.strip()][-1:] or [tr('Error desconocido')]
-            self.done.emit(row, "", tr('Cancelado') if self.stopped else last[0][:300])
+            if self.stopped:
+                self.done.emit(row, "", tr('Cancelado'))
+            else:
+                ffmpeg_log(self.cur[1], self.err)
+                self.done.emit(row, "", ffmpeg_error(self.err))
         self._next()
 
     def stop(self):
