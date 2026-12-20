@@ -40,7 +40,7 @@ DEFAULTS = {
     "quiet": False, "quiet_from": "09:00", "quiet_to": "18:00", "quiet_kb": 500, "proxies": [], "geo": False, "geo_country": "",
     "timeout": 30, "retries": 10, "chunk_mb": 0, "hw": True, "bg_audio": True, "updates": True, "skip_version": "",
     "engine": "duckduckgo", "adblock": True, "popblock": True, "detect": True, "https": True,
-    "motor_auto": True, "motor_checked": 0.0, "idioma": "auto",
+    "motor_auto": True, "motor_checked": 0.0, "idioma": "auto", "intro": True,
 }
 TEMPLATES = [(tr('Título'), "%(title).150B [%(id)s].%(ext)s"),
              (tr('Canal - Título'), "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),

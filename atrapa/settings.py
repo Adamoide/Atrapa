@@ -243,6 +243,7 @@ class SettingsPage(Page):
         self.add(c, "color", tr('Color principal'), "", self.choose("accent", [(n, k) for k, (n, *_r) in style.ACCENTS.items()], app.apply_theme))
         self.add(c, "navegador", "Idioma / Language", tr('Se aplica al volver a abrir Atrapa'),
                  self.choose("idioma", [(tr(n), k) for k, n in idioma.LANGS], self.language))
+        self.switch(c, "intro", "play", tr('Animación al abrir'), tr('Una animación corta antes de mostrar la ventana. Un clic la salta'))
         c = self.card(tr('General'), tr('Aviso al copiar un enlace'))
         self.clip = self.switch(c, "clipboard", "copiados", tr('Descarga rápida'), tr('Mostrar un aviso abajo a la derecha al copiar el enlace de un vídeo'), self.state)
         self.clip_state = self.add(c, "radar", tr('Estado'), "", button(tr('Reactivar'), self.wake))

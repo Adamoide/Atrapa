@@ -210,6 +210,8 @@ TEXTOS = {
     'Notificaciones': 'Notifications',
     'Avisar cuando terminen las descargas': 'Notify when downloads finish',
     'Seguir junto al reloj al cerrar la ventana': 'Stay next to the clock when the window is closed',
+    'Animación al abrir': 'Opening animation',
+    'Una animación corta antes de mostrar la ventana. Un clic la salta': 'A short animation before the window shows. Click to skip it',
     'Aspecto': 'Appearance',
     'Tema': 'Theme',
     'Color principal': 'Main color',
