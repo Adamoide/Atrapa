@@ -1,5 +1,6 @@
 """Navegador integrado: bloqueo de anuncios y ventanas, detección de vídeos, HTTPS, historial y marcadores."""
 import re
+from . import extra
 from .popup import site_of
 from .widgets import *
 
@@ -34,7 +35,18 @@ class Browser(Page):
     def __init__(self, app):
         super().__init__(app, None, None)
         self.v.setContentsMargins(12, 12, 12, 12)
-        self.view, self.found, self.blocked, self.plain, self.upgraded = None, {}, 0, set(), ""
+        self.view, self.found, self.blocked, self.plain, self.upgraded, self.offer = None, {}, 0, set(), "", None
+
+    def ready(self):
+        """Recién descargado: se quita el aviso y se abre el navegador."""
+        while self.v.count():
+            w = self.v.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        self.offer = None
+        self.shown()
+        if not self.view and not self.v.count():
+            self.v.addWidget(label(tr('Navegador listo. Cierra y vuelve a abrir Atrapa para usarlo.'), "dim", True))
 
     def shown(self):
         if self.view:
@@ -45,7 +57,11 @@ class Browser(Page):
             from PySide6.QtWebEngineWidgets import QWebEngineView
         except ImportError as e:
             if not self.v.count():
-                self.v.addWidget(label(trf('No se pudo abrir el navegador: {0}', e), "bad", True))
+                if extra.installed():
+                    self.v.addWidget(label(trf('No se pudo abrir el navegador: {0}', e), "bad", True))
+                else:       # desde la 2.7 se descarga aparte, la primera vez que hace falta
+                    self.offer = extra.Offer(self)
+                    self.v.addWidget(self.offer)
             return
         page, Info, New = self, QWebEngineUrlRequestInfo, QWebEngineNewWindowRequest
 

@@ -617,8 +617,9 @@ class Window(QMainWindow):
         self.quit()
 
     def uninstall(self):
-        exe = core.ROOT / "Desinstalar.exe"
-        if not exe.exists():
+        # unins000.exe: el instalador de la 2.7 en adelante; Desinstalar.exe: el de antes.
+        exe = next((p for p in (core.ROOT / "unins000.exe", core.ROOT / "Desinstalar.exe") if p.exists()), None)
+        if not exe:
             return QMessageBox.information(self, core.APP, tr('No encuentro el desinstalador. Quita Atrapa desde Configuración de Windows > Aplicaciones.'))
         if Goodbye(self).exec() == QDialog.Accepted:
             self.after = str(exe), []
@@ -691,10 +692,21 @@ def main():
     srv = QLocalServer()
     srv.setSocketOptions(QLocalServer.UserAccessOption)
     srv.listen(name)
+    visible = "--bandeja" not in sys.argv or not QSystemTrayIcon.isSystemTrayAvailable()
+    intro = None
+    if visible and not restart and core.Settings()["intro"]:
+        # La animación sale ya, mientras se prepara la ventana; empieza a moverse cuando la ventana está lista.
+        from .intro import Intro
+        intro = Intro(core.Settings())
+        intro.show()
+        app.processEvents()
     w = Window()
     w.srv = srv
     srv.newConnection.connect(lambda: (srv.nextPendingConnection().deleteLater(), w.front()))
-    if "--bandeja" not in sys.argv or not QSystemTrayIcon.isSystemTrayAvailable():
+    if intro:
+        intro.done.connect(lambda: w.isVisible() or w.show())
+        intro.start()
+    elif visible:
         w.show()
     if updated:
         w.toast(tr('Atrapa actualizado'), trf('Ya tienes la versión {0}.', core.VERSION))
