@@ -1,7 +1,7 @@
 ; Instalador de Atrapa (Inno Setup 6). Lo compila GitHub Actions: .github/workflows/compilar.yml
 ; Espera la carpeta ..\build\Atrapa ya preparada (Python + librerías + ffmpeg + QuickJS + código).
 #ifndef AppVersion
-  #define AppVersion "2.7"
+  #define AppVersion "2.8"
 #endif
 
 [Setup]
@@ -37,6 +37,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 es.Escritorio=Crear un acceso directo en el escritorio
 en.Escritorio=Create a desktop shortcut
+es.InstalandoMotor=Instalando el motor del navegador (Microsoft Edge WebView2)...
+en.InstalandoMotor=Installing the browser engine (Microsoft Edge WebView2)...
 
 [Tasks]
 Name: "escritorio"; Description: "{cm:Escritorio}"
@@ -55,21 +57,38 @@ Type: files; Name: "{app}\Desinstalar.exe"
 
 [Files]
 Source: "..\build\Atrapa\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+; El motor de Edge (WebView2) para el navegador integrado. Windows 10 y 11 ya lo traen; solo se instala si falta.
+Source: "MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: FaltaWebView2
 
 [Icons]
 Name: "{autoprograms}\Atrapa"; Filename: "{app}\python\pythonw.exe"; Parameters: "-s ""{app}\Atrapa.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\atrapa.ico"; AppUserModelID: "Atrapa.Escritorio"
 Name: "{autodesktop}\Atrapa"; Filename: "{app}\python\pythonw.exe"; Parameters: "-s ""{app}\Atrapa.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\atrapa.ico"; AppUserModelID: "Atrapa.Escritorio"; Tasks: escritorio
 
 [Run]
+Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "{cm:InstalandoMotor}"; Flags: waituntilterminated; Check: FaltaWebView2
 Filename: "{app}\python\pythonw.exe"; Parameters: "-s ""{app}\Atrapa.pyw"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Atrapa}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Incluye el navegador, que Atrapa descarga aparte, y lo que Python va creando. Tus vídeos y ajustes no se tocan.
+; Incluye lo que Python va creando. Tus vídeos y ajustes no se tocan.
 Type: filesandordirs; Name: "{app}"
 
 [Code]
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\';
+  // Dónde apunta Windows la versión instalada del motor WebView2 (para todos los usuarios o solo para este).
+  WebView2Key = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function TieneVersion(Root: Integer; Key: String): Boolean;
+var
+  V: String;
+begin
+  Result := RegQueryStringValue(Root, Key, 'pv', V) and (V <> '') and (V <> '0.0.0.0');
+end;
+
+function FaltaWebView2: Boolean;
+begin
+  Result := not (TieneVersion(HKLM32, WebView2Key) or TieneVersion(HKLM64, WebView2Key) or TieneVersion(HKCU, WebView2Key));
+end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin

@@ -453,6 +453,7 @@ class Window(QMainWindow):
         if self.compact:
             self.update_btn.setIcon(style.icon("girar", c["onaccent"]))
         self.pages["inicio"].restyle()
+        self.pages["navegador"].restyle()
         if "ajustes" in self.pages:
             self.pages["ajustes"].sync_theme()
         if core.WIN:                       # la barra de título sigue al tema (Windows 11)

@@ -1,7 +1,6 @@
 # Versiones fijas de Qt: si cambian, hay que subir RUNTIME en atrapa/core.py (pide el instalador completo).
-# El navegador (WebEngine) no va en el instalador: herramientas/preparar.py lo aparta en Atrapa-navegador.zip.
+# El navegador usa el motor de Edge que trae Windows (atrapa/webview.py): no hace falta Qt WebEngine.
 PySide6-Essentials==6.12.1
 PySide6-Addons==6.12.1
-PySide6-WebEngine==6.12.1.140
 # yt-dlp se actualiza solo desde Atrapa; aquí basta con la última.
 yt-dlp[default]

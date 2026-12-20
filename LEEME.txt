@@ -1,4 +1,4 @@
-ATRAPA 2.7
+ATRAPA 2.8
 Desarrollador: Adam
 
 Abre Atrapa desde el icono del escritorio, pega un enlace y pulsa Descargar.
@@ -10,9 +10,10 @@ Para quitarlo: Ajustes > Acerca de > Desinstalar, o Configuración de Windows > 
 
 Descarga solo contenido tuyo, libre o que tengas permiso para guardar.
 
-El navegador integrado se descarga aparte la primera vez que lo abres (así Atrapa ocupa mucho menos).
+El navegador integrado usa el motor de Microsoft Edge que ya trae Windows (WebView2), así que no ocupa casi nada.
+Si tu Windows no lo tiene, el instalador lo instala desde Microsoft.
 
-Incluye Python, Qt (PySide6, LGPL), yt-dlp, QuickJS (MIT) y FFmpeg (GPL).
+Incluye Python, Qt (PySide6, LGPL), yt-dlp, QuickJS (MIT), FFmpeg (GPL) y el cargador de WebView2 (BSD).
 Sus licencias están en la carpeta "licencias" y en la de cada componente.
 Cómo se compila FFmpeg: https://github.com/aratio-nipido/Atrapa/blob/main/herramientas/compilar_ffmpeg.sh
 

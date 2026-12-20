@@ -7,9 +7,9 @@ from . import idioma
 from .idioma import tr, trf
 
 APP = "Atrapa"
-VERSION = "2.7"
+VERSION = "2.8"
 REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
-RUNTIME = 2                       # sube solo cuando cambian Python, Qt o ffmpeg: entonces hace falta el instalador completo
+RUNTIME = 3                       # sube solo cuando cambian Python, Qt, ffmpeg o lo que hay en bin/: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
 # Código del formulario de Formspree que recibe las opiniones. Vacío: no se pregunta nada al desinstalar.
 BUZON = ""
