@@ -124,7 +124,10 @@ jobs:
           # Una conversión de verdad de cada tipo, con un vídeo de prueba generado por el propio ffmpeg.
           $t = "$env:RUNNER_TEMP\prueba"
           New-Item -ItemType Directory -Force $t | Out-Null
-          & $ff -nostdin -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440 -t 3 -c:v libvpx-vp9 -c:a libopus "$t\in.webm"
+          # (Este ffmpeg no lleva el generador "lavfi", que Atrapa no usa: el vídeo y el audio de prueba los crea Python.)
+          & $py -s -c "import math, struct, wave; w, h = 320, 180; open(r'$t\in.yuv', 'wb').write(b''.join(bytes((x + y + 4 * n) % 256 for y in range(h) for x in range(w)) + bytes([128]) * (w * h // 2) for n in range(50))); a = wave.open(r'$t\in.wav', 'wb'); a.setnchannels(1); a.setsampwidth(2); a.setframerate(48000); a.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(i / 48000 * 2 * math.pi * 440))) for i in range(96000))); a.close()"
+          & $ff -nostdin -hide_banner -loglevel error -f rawvideo -pix_fmt yuv420p -s 320x180 -r 25 -i "$t\in.yuv" -i "$t\in.wav" -shortest -c:v libvpx-vp9 -c:a libopus "$t\in.webm"
+          if ($LASTEXITCODE -or -not (Test-Path "$t\in.webm")) { Write-Error "ffmpeg no pudo crear el vídeo de prueba"; exit 1 }
           foreach ($o in "out.mp4", "out.mp3", "out.m4a", "out.flac", "out.gif") {
             & $ff -nostdin -hide_banner -loglevel error -i "$t\in.webm" "$t\$o"
             if ($LASTEXITCODE -or -not (Test-Path "$t\$o")) { Write-Error "ffmpeg no pudo crear $o"; exit 1 }
