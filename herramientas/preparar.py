@@ -9,12 +9,13 @@ import json, re, shutil, sys, zipfile
 from pathlib import Path
 
 # Lo que usa Atrapa sin el navegador: ventanas, SVG, red y el reproductor (Qt Multimedia, con su propio FFmpeg).
+# qoffscreen (100 KB) es para la prueba automática: sin él Qt se para con un aviso de Windows y la prueba se cuelga.
 BASE = """__init__.py _config.py _git_pyside_version.py pyside6.abi3.dll
 Qt6Core.dll Qt6Gui.dll Qt6Widgets.dll Qt6Svg.dll Qt6Network.dll Qt6Multimedia.dll Qt6MultimediaWidgets.dll
 QtCore.pyd QtGui.pyd QtWidgets.pyd QtSvg.pyd QtNetwork.pyd QtMultimedia.pyd QtMultimediaWidgets.pyd
 avcodec-*.dll avformat-*.dll avutil-*.dll swresample-*.dll swscale-*.dll
 msvcp140.dll msvcp140_1.dll msvcp140_2.dll vcruntime140.dll vcruntime140_1.dll
-support/** plugins/platforms/qwindows.dll plugins/styles/qmodernwindowsstyle.dll plugins/iconengines/qsvgicon.dll
+support/** plugins/platforms/qwindows.dll plugins/platforms/qoffscreen.dll plugins/styles/qmodernwindowsstyle.dll plugins/iconengines/qsvgicon.dll
 plugins/imageformats/qjpeg.dll plugins/imageformats/qsvg.dll plugins/imageformats/qico.dll plugins/imageformats/qgif.dll
 plugins/imageformats/qwebp.dll plugins/multimedia/** plugins/networkinformation/** plugins/tls/qschannelbackend.dll
 plugins/tls/qcertonlybackend.dll translations/qt_es.qm translations/qtbase_es.qm translations/qtmultimedia_es.qm""".split()
