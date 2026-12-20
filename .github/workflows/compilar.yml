@@ -24,6 +24,7 @@ jobs:
     # FFmpeg a medida: solo lo que usa Atrapa (unos 30 MB en vez de 196). Tarda ~20 min, pero se guarda
     # en caché y solo se vuelve a compilar si cambia herramientas/compilar_ffmpeg.sh.
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - id: cache
@@ -46,6 +47,7 @@ jobs:
   windows:
     needs: ffmpeg
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -86,47 +88,54 @@ jobs:
           Copy-Item -Recurse licencias "$app\licencias"
           Copy-Item Atrapa.pyw, atrapa.ico, LEEME.txt "$app"
           "{0:N0} MB en total" -f ((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          Get-ChildItem "$site" -Directory | Sort-Object { -(Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum } | Select-Object -First 12 | ForEach-Object { "{0,8:N1} MB  site-packages\{1}" -f ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), $_.Name }
           Get-ChildItem $app -Directory | ForEach-Object { "{0,8:N1} MB  {1}" -f ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), $_.Name }
 
       - name: Comprobar que arranca y que las herramientas funcionan
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:ATRAPA_DATA = "$env:RUNNER_TEMP\datos"
+          $env:PYTHONUNBUFFERED = "1"
           $py = "build\Atrapa\python\python.exe"
-          & $py -s -c "import sys; sys.path.insert(0, r'build\Atrapa'); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); from atrapa import ui, extra; w = ui.Window(); assert not extra.installed(); print('Atrapa OK')"
+          # Si algo se queda colgado, faulthandler enseña dónde y corta a los 3 minutos.
+          $guard = "import faulthandler, sys; faulthandler.dump_traceback_later(180, exit=True)"
+          & $py -s -c "$guard; import sys; sys.path.insert(0, r'build\Atrapa'); print('Python OK', sys.version); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); print('Qt OK'); from atrapa import ui, extra; print('Código OK'); w = ui.Window(); assert not extra.installed(); print('Atrapa OK')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $py -s -m yt_dlp --version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $py -s -m pip --version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          build\Atrapa\bin\ffmpeg.exe -hide_banner -version
+          $ff = "build\Atrapa\bin\ffmpeg.exe"
+          & $ff -nostdin -hide_banner -version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build\Atrapa\bin\ffprobe.exe -hide_banner -version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Todo lo que pide Atrapa al convertir (atrapa/core.py, convert_args) tiene que estar.
-          $enc = (build\Atrapa\bin\ffmpeg.exe -hide_banner -encoders) -join "`n"
+          $enc = (& $ff -nostdin -hide_banner -encoders) -join "`n"
           foreach ($e in "libx264", "libvpx-vp9", "libopus", "libmp3lame", " aac ", " flac ", "pcm_s16le", " gif ", "mjpeg", " png ") {
             if ($enc -notmatch [regex]::Escape($e)) { Write-Error "A ffmpeg le falta el codificador $e"; exit 1 }
           }
-          $flt = (build\Atrapa\bin\ffmpeg.exe -hide_banner -filters) -join "`n"
+          $flt = (& $ff -nostdin -hide_banner -filters) -join "`n"
           foreach ($f in "loudnorm", "palettegen", "paletteuse", "atempo", "transpose", "scale", "setpts", "volume") {
             if ($flt -notmatch "\b$f\b") { Write-Error "A ffmpeg le falta el filtro $f"; exit 1 }
           }
           # Una conversión de verdad de cada tipo, con un vídeo de prueba generado por el propio ffmpeg.
           $t = "$env:RUNNER_TEMP\prueba"
           New-Item -ItemType Directory -Force $t | Out-Null
-          build\Atrapa\bin\ffmpeg.exe -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440 -t 3 -c:v libvpx-vp9 -c:a libopus "$t\in.webm"
+          & $ff -nostdin -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440 -t 3 -c:v libvpx-vp9 -c:a libopus "$t\in.webm"
           foreach ($o in "out.mp4", "out.mp3", "out.m4a", "out.flac", "out.gif") {
-            build\Atrapa\bin\ffmpeg.exe -hide_banner -loglevel error -i "$t\in.webm" "$t\$o"
+            & $ff -nostdin -hide_banner -loglevel error -i "$t\in.webm" "$t\$o"
             if ($LASTEXITCODE -or -not (Test-Path "$t\$o")) { Write-Error "ffmpeg no pudo crear $o"; exit 1 }
           }
+          "Conversiones OK"
           build\Atrapa\bin\qjs.exe -e "print('QuickJS OK')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # El navegador descargable: se coloca como lo haría Atrapa y tiene que poder abrirse.
           Copy-Item -Recurse build\Atrapa "$env:RUNNER_TEMP\con-navegador"
           $py2 = "$env:RUNNER_TEMP\con-navegador\python\python.exe"
-          & $py2 -s -c "import sys; sys.path.insert(0, r'$env:RUNNER_TEMP\con-navegador'); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); from atrapa import extra; extra.unpack(r'dist\Atrapa-navegador.zip'); from PySide6.QtWebEngineWidgets import QWebEngineView; v = QWebEngineView(); print('Navegador OK')"
+          & $py2 -s -c "$guard; import sys; sys.path.insert(0, r'$env:RUNNER_TEMP\con-navegador'); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); from atrapa import extra; extra.unpack(r'dist\Atrapa-navegador.zip'); from PySide6.QtWebEngineWidgets import QWebEngineView; v = QWebEngineView(); print('Navegador OK')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Comprobar que la versión publicada coincide con el código
