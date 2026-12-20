@@ -58,6 +58,7 @@ ICONS = {
     "persona": '<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/>', "color": '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11"/>',
     "texto": '<path d="M5 6h14M12 6v13"/>', "grafica": '<path d="M5 20V11m5 9V5m5 15v-7m5 7V8"/>',
     "buscar": '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/>',
+    "adelante": '<path d="M4 12h16m-6-6 6 6-6 6"/>', "casa": '<path d="M4 11.5 12 4.5l8 7M6.5 9.5V19.5h11V9.5"/>',
     "ajustes": '<path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 }
 # Marca propia: una red que recoge una flecha de descarga.

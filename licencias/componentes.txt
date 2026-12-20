@@ -2,10 +2,11 @@ Componentes que incluye Atrapa y sus licencias
 
 - Python 3.12 (python.txt) — https://www.python.org
 - Qt 6 a través de PySide6 (LGPL v3) — https://www.qt.io/licensing  ·  código: https://code.qt.io
-  El navegador integrado (Qt WebEngine, basado en Chromium) se descarga aparte y tiene la misma licencia.
 - yt-dlp (Unlicense) y sus dependencias — https://github.com/yt-dlp/yt-dlp
 - QuickJS-ng (MIT, quickjs.txt) — https://github.com/quickjs-ng/quickjs
 - FFmpeg (GPL v3, ffmpeg.txt) — https://ffmpeg.org
   Compilado con x264 (GPL v2+), libvpx (BSD), Opus (BSD), LAME (LGPL), dav1d (BSD) y zlib.
   Cómo se compila, con las versiones exactas de cada uno:
   https://github.com/aratio-nipido/Atrapa/blob/main/herramientas/compilar_ffmpeg.sh
+- WebView2Loader.dll del SDK de Microsoft Edge WebView2 (BSD, webview2.txt) — https://www.nuget.org/packages/Microsoft.Web.WebView2
+  El navegador integrado usa el motor Microsoft Edge WebView2 que trae Windows; no va dentro de Atrapa.

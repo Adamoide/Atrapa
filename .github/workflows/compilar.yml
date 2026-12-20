@@ -1,5 +1,4 @@
-# Crea el instalador (Instalar-Atrapa.exe), la actualización pequeña (Atrapa-actualizacion.zip)
-# y el navegador que se descarga aparte (Atrapa-navegador.zip).
+# Crea el instalador (Instalar-Atrapa.exe) y la actualización pequeña (Atrapa-actualizacion.zip).
 # - En cada cambio subido: quedan para descargar en la pestaña Actions (apartado "Artifacts").
 # - Al publicar una versión en Releases: se adjuntan solos a esa versión.
 name: Compilar Atrapa
@@ -18,6 +17,9 @@ env:
   PYTHON_EMBED: "3.12.10"
   QUICKJS: "v0.18.0"
   QUICKJS_SHA256: "ff03398d74ea6e6bd3a8e58058f7003225abcac229d7d57775b7aaae812a49c7"
+  # El navegador usa el motor de Edge que trae Windows (WebView2); de su SDK solo va WebView2Loader.dll (200 KB).
+  WEBVIEW2_SDK: "1.0.4402.50"
+  WEBVIEW2_LOADER_SHA256: "aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3"
 
 jobs:
   ffmpeg:
@@ -78,8 +80,17 @@ jobs:
           python -m pip install --only-binary=:all: --target $site -r requirements.txt pip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $runtime = (Select-String -Path atrapa\core.py -Pattern '^RUNTIME = (\d+)').Matches[0].Groups[1].Value
-          python herramientas\preparar.py $site dist $runtime
+          python herramientas\preparar.py $site
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # WebView2Loader.dll, del paquete oficial de Microsoft en NuGet.
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$env:WEBVIEW2_SDK/microsoft.web.webview2.$env:WEBVIEW2_SDK.nupkg" -OutFile wv2.zip
+          Expand-Archive wv2.zip -DestinationPath wv2
+          Copy-Item wv2\runtimes\win-x64\native\WebView2Loader.dll "$app\bin\"
+          if ((Get-FileHash "$app\bin\WebView2Loader.dll" -Algorithm SHA256).Hash -ne $env:WEBVIEW2_LOADER_SHA256) { Write-Error "WebView2Loader.dll no coincide con el esperado"; exit 1 }
+          # El instalador del motor, por si algún Windows no lo tiene (solo se usa en ese caso; lo descarga de Microsoft).
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile instalador\MicrosoftEdgeWebview2Setup.exe
+          $sig = Get-AuthenticodeSignature instalador\MicrosoftEdgeWebview2Setup.exe
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { Write-Error "El instalador de WebView2 no está firmado por Microsoft"; exit 1 }
           # QuickJS resuelve los retos de YouTube (antes Deno, 100 MB).
           Invoke-WebRequest "https://github.com/quickjs-ng/quickjs/releases/download/$env:QUICKJS/qjs-windows-x86_64.exe" -OutFile "$app\bin\qjs.exe"
           if ((Get-FileHash "$app\bin\qjs.exe" -Algorithm SHA256).Hash -ne $env:QUICKJS_SHA256) { Write-Error "qjs.exe no coincide con el esperado"; exit 1 }
@@ -101,7 +112,7 @@ jobs:
           $py = "build\Atrapa\python\python.exe"
           # Si algo se queda colgado, faulthandler enseña dónde y corta a los 3 minutos.
           $guard = "import faulthandler, sys; faulthandler.dump_traceback_later(180, exit=True)"
-          & $py -s -c "$guard; import sys; sys.path.insert(0, r'build\Atrapa'); print('Python OK', sys.version); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); print('Qt OK'); from atrapa import ui, extra; print('Código OK'); w = ui.Window(); assert not extra.installed(); print('Atrapa OK')"
+          & $py -s -c "$guard; import sys; sys.path.insert(0, r'build\Atrapa'); print('Python OK', sys.version); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); print('Qt OK'); from atrapa import ui; print('Código OK'); w = ui.Window(); print('Atrapa OK')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $py -s -m yt_dlp --version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -135,11 +146,19 @@ jobs:
           "Conversiones OK"
           build\Atrapa\bin\qjs.exe -e "print('QuickJS OK')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # El navegador descargable: se coloca como lo haría Atrapa y tiene que poder abrirse.
-          Copy-Item -Recurse build\Atrapa "$env:RUNNER_TEMP\con-navegador"
-          $py2 = "$env:RUNNER_TEMP\con-navegador\python\python.exe"
-          & $py2 -s -c "$guard; import sys; sys.path.insert(0, r'$env:RUNNER_TEMP\con-navegador'); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); from atrapa import extra; extra.unpack(r'dist\Atrapa-navegador.zip'); from PySide6.QtWebEngineWidgets import QWebEngineView; v = QWebEngineView(); print('Navegador OK')"
+          # El navegador de verdad, con el motor de Edge de Windows: abre la página de inicio y una web, y bloquea un anuncio.
+          # (Aquí no vale el modo "offscreen": WebView2 necesita una ventana de Windows real.)
+          $env:QT_QPA_PLATFORM = ""
+          & $py -s herramientas\probar_navegador.py build\Atrapa capturas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-navegador
+          path: capturas
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Comprobar que la versión publicada coincide con el código
         if: github.event_name == 'release'
@@ -174,4 +193,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist\Instalar-Atrapa.exe dist\Atrapa-actualizacion.zip dist\Atrapa-navegador.zip --clobber --repo "${{ github.repository }}"
+        run: gh release upload "${{ github.event.release.tag_name }}" dist\Instalar-Atrapa.exe dist\Atrapa-actualizacion.zip --clobber --repo "${{ github.repository }}"
