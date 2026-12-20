@@ -617,8 +617,9 @@ class Window(QMainWindow):
         self.quit()
 
     def uninstall(self):
-        exe = core.ROOT / "Desinstalar.exe"
-        if not exe.exists():
+        # unins000.exe: el instalador de la 2.7 en adelante; Desinstalar.exe: el de antes.
+        exe = next((p for p in (core.ROOT / "unins000.exe", core.ROOT / "Desinstalar.exe") if p.exists()), None)
+        if not exe:
             return QMessageBox.information(self, core.APP, tr('No encuentro el desinstalador. Quita Atrapa desde Configuración de Windows > Aplicaciones.'))
         if Goodbye(self).exec() == QDialog.Accepted:
             self.after = str(exe), []

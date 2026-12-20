@@ -63,7 +63,12 @@ def install_small(path, root=core.ROOT):
     if "LEEME.txt" in data:
         (root / "LEEME.txt").write_bytes(data["LEEME.txt"])
     if core.WIN:
-        QSettings(r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\Atrapa", QSettings.NativeFormat).setValue("DisplayVersion", info["version"])
+        # Atrapa_is1: el instalador de la 2.7 en adelante (Inno Setup); Atrapa: el de antes.
+        for key in ("Atrapa_is1", "Atrapa"):
+            k = QSettings(r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall" + "\\" + key, QSettings.NativeFormat)
+            if k.contains("DisplayName"):
+                k.setValue("DisplayVersion", info["version"])
+                break
     return True
 
 

@@ -1,0 +1,165 @@
+# Crea el instalador (Instalar-Atrapa.exe), la actualización pequeña (Atrapa-actualizacion.zip)
+# y el navegador que se descarga aparte (Atrapa-navegador.zip).
+# - En cada cambio subido: quedan para descargar en la pestaña Actions (apartado "Artifacts").
+# - Al publicar una versión en Releases: se adjuntan solos a esa versión.
+name: Compilar Atrapa
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_EMBED: "3.12.10"
+  QUICKJS: "v0.18.0"
+  QUICKJS_SHA256: "ff03398d74ea6e6bd3a8e58058f7003225abcac229d7d57775b7aaae812a49c7"
+
+jobs:
+  ffmpeg:
+    # FFmpeg a medida: solo lo que usa Atrapa (unos 30 MB en vez de 196). Tarda ~20 min, pero se guarda
+    # en caché y solo se vuelve a compilar si cambia herramientas/compilar_ffmpeg.sh.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg
+          key: ffmpeg-${{ hashFiles('herramientas/compilar_ffmpeg.sh') }}
+      - name: Compilar FFmpeg
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build cmake pkg-config
+          herramientas/compilar_ffmpeg.sh ffmpeg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg
+          path: ffmpeg
+          retention-days: 3
+
+  windows:
+    needs: ffmpeg
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg
+          path: build\Atrapa\bin
+
+      - name: Preparar la carpeta del programa
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = "build\Atrapa"
+          New-Item -ItemType Directory -Force "$app\python", "dist" | Out-Null
+          # Python "embebido": pequeño y solo para Atrapa, no toca otros Python del usuario.
+          Invoke-WebRequest "https://www.python.org/ftp/python/$env:PYTHON_EMBED/python-$env:PYTHON_EMBED-embed-amd64.zip" -OutFile py.zip
+          Expand-Archive py.zip -DestinationPath "$app\python"
+          $pth = Get-ChildItem "$app\python\python3*._pth" | Select-Object -First 1
+          (Get-Content $pth) -replace '^#\s*import site', 'import site' | Set-Content $pth
+          Add-Content $pth "Lib\site-packages"
+          $site = "$app\python\Lib\site-packages"
+          python -m pip install --upgrade pip
+          # pip va dentro: Atrapa lo usa para tener siempre el último yt-dlp.
+          python -m pip install --only-binary=:all: --target $site -r requirements.txt pip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $runtime = (Select-String -Path atrapa\core.py -Pattern '^RUNTIME = (\d+)').Matches[0].Groups[1].Value
+          python herramientas\preparar.py $site dist $runtime
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # QuickJS resuelve los retos de YouTube (antes Deno, 100 MB).
+          Invoke-WebRequest "https://github.com/quickjs-ng/quickjs/releases/download/$env:QUICKJS/qjs-windows-x86_64.exe" -OutFile "$app\bin\qjs.exe"
+          if ((Get-FileHash "$app\bin\qjs.exe" -Algorithm SHA256).Hash -ne $env:QUICKJS_SHA256) { Write-Error "qjs.exe no coincide con el esperado"; exit 1 }
+          Copy-Item -Recurse atrapa "$app\atrapa"
+          Get-ChildItem "$app\atrapa" -Recurse -Include "__pycache__" | Remove-Item -Recurse -Force
+          Copy-Item -Recurse licencias "$app\licencias"
+          Copy-Item Atrapa.pyw, atrapa.ico, LEEME.txt "$app"
+          "{0:N0} MB en total" -f ((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          Get-ChildItem $app -Directory | ForEach-Object { "{0,8:N1} MB  {1}" -f ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), $_.Name }
+
+      - name: Comprobar que arranca y que las herramientas funcionan
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:ATRAPA_DATA = "$env:RUNNER_TEMP\datos"
+          $py = "build\Atrapa\python\python.exe"
+          & $py -s -c "import sys; sys.path.insert(0, r'build\Atrapa'); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); from atrapa import ui, extra; w = ui.Window(); assert not extra.installed(); print('Atrapa OK')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $py -s -m yt_dlp --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $py -s -m pip --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build\Atrapa\bin\ffmpeg.exe -hide_banner -version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build\Atrapa\bin\ffprobe.exe -hide_banner -version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Todo lo que pide Atrapa al convertir (atrapa/core.py, convert_args) tiene que estar.
+          $enc = (build\Atrapa\bin\ffmpeg.exe -hide_banner -encoders) -join "`n"
+          foreach ($e in "libx264", "libvpx-vp9", "libopus", "libmp3lame", " aac ", " flac ", "pcm_s16le", " gif ", "mjpeg", " png ") {
+            if ($enc -notmatch [regex]::Escape($e)) { Write-Error "A ffmpeg le falta el codificador $e"; exit 1 }
+          }
+          $flt = (build\Atrapa\bin\ffmpeg.exe -hide_banner -filters) -join "`n"
+          foreach ($f in "loudnorm", "palettegen", "paletteuse", "atempo", "transpose", "scale", "setpts", "volume") {
+            if ($flt -notmatch "\b$f\b") { Write-Error "A ffmpeg le falta el filtro $f"; exit 1 }
+          }
+          # Una conversión de verdad de cada tipo, con un vídeo de prueba generado por el propio ffmpeg.
+          $t = "$env:RUNNER_TEMP\prueba"
+          New-Item -ItemType Directory -Force $t | Out-Null
+          build\Atrapa\bin\ffmpeg.exe -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440 -t 3 -c:v libvpx-vp9 -c:a libopus "$t\in.webm"
+          foreach ($o in "out.mp4", "out.mp3", "out.m4a", "out.flac", "out.gif") {
+            build\Atrapa\bin\ffmpeg.exe -hide_banner -loglevel error -i "$t\in.webm" "$t\$o"
+            if ($LASTEXITCODE -or -not (Test-Path "$t\$o")) { Write-Error "ffmpeg no pudo crear $o"; exit 1 }
+          }
+          build\Atrapa\bin\qjs.exe -e "print('QuickJS OK')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # El navegador descargable: se coloca como lo haría Atrapa y tiene que poder abrirse.
+          Copy-Item -Recurse build\Atrapa "$env:RUNNER_TEMP\con-navegador"
+          $py2 = "$env:RUNNER_TEMP\con-navegador\python\python.exe"
+          & $py2 -s -c "import sys; sys.path.insert(0, r'$env:RUNNER_TEMP\con-navegador'); from PySide6.QtWidgets import QApplication; from PySide6.QtCore import Qt; QApplication.setAttribute(Qt.AA_ShareOpenGLContexts); app = QApplication([]); from atrapa import extra; extra.unpack(r'dist\Atrapa-navegador.zip'); from PySide6.QtWebEngineWidgets import QWebEngineView; v = QWebEngineView(); print('Navegador OK')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Comprobar que la versión publicada coincide con el código
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          # Si no coinciden, el instalador y la actualización llevarían otro número y la actualización automática fallaría.
+          $version = (Select-String -Path atrapa\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $tag = "${{ github.event.release.tag_name }}" -replace '^v', ''
+          if ($tag -ne $version) { Write-Error "La versión publicada ($tag) no coincide con VERSION en atrapa/core.py ($version)."; exit 1 }
+
+      - name: Crear el instalador
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Select-String -Path atrapa\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$version" instalador\atrapa.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python herramientas\hacer_paquete.py
+          Move-Item -Force Atrapa-actualizacion.zip dist\
+          Get-ChildItem dist | ForEach-Object { "{0,8:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atrapa-windows
+          path: dist\*
+          retention-days: 30
+
+      - name: Adjuntar a la versión publicada
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist\Instalar-Atrapa.exe dist\Atrapa-actualizacion.zip dist\Atrapa-navegador.zip --clobber --repo "${{ github.repository }}"

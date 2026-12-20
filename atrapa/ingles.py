@@ -463,4 +463,12 @@ TEXTOS = {
     'http://servidor:puerto': 'http://server:port',
     'socks5://servidor:puerto': 'socks5://server:port',
     'Se está actualizando el motor de descargas. Inténtalo en un minuto.': 'The download engine is updating. Try again in a minute.',
+    'El navegador se descarga aparte': 'The browser is downloaded separately',
+    'Así Atrapa ocupa mucho menos. Son unos 100 MB, solo hace falta descargarlo una vez y luego funciona como siempre.': 'This keeps Atrapa much smaller. It is about 100 MB, you only need to download it once, then it works as usual.',
+    'Descargar el navegador': 'Download the browser',
+    'Descargando el navegador…': 'Downloading the browser…',
+    'Descargando el navegador: {0} de {1}': 'Downloading the browser: {0} of {1}',
+    'Instalando el navegador…': 'Installing the browser…',
+    'No se pudo instalar el navegador. Inténtalo otra vez.': "Couldn't install the browser. Try again.",
+    'Navegador listo. Cierra y vuelve a abrir Atrapa para usarlo.': 'Browser ready. Close and reopen Atrapa to use it.',
 }

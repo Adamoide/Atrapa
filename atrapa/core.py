@@ -7,9 +7,9 @@ from . import idioma
 from .idioma import tr, trf
 
 APP = "Atrapa"
-VERSION = "2.6"
+VERSION = "2.7"
 REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
-RUNTIME = 1                       # sube solo cuando cambian Python, Qt o ffmpeg: entonces hace falta el instalador completo
+RUNTIME = 2                       # sube solo cuando cambian Python, Qt o ffmpeg: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
 # Código del formulario de Formspree que recibe las opiniones. Vacío: no se pregunta nada al desinstalar.
 BUZON = ""
@@ -230,6 +230,15 @@ def tool(name):
     return str(local) if local.exists() else shutil.which(name)
 
 
+def js_runtime():
+    """Lo que resuelve los retos de YouTube. Desde la 2.7 es QuickJS (2 MB); antes, Deno (100 MB)."""
+    qjs = tool("qjs")
+    if qjs:
+        return ["--js-runtimes", f"quickjs:{qjs}"]
+    deno = tool("deno") or Path(sys.executable).with_name("deno.exe" if WIN else "deno")
+    return ["--js-runtimes", f"deno:{deno}"] if Path(deno).exists() else []
+
+
 def python_exe():
     p = Path(sys.executable)
     if p.name.lower() == "pythonw.exe":  # python.exe sí tiene salida de texto que leer
@@ -332,9 +341,7 @@ def base_args(s):
     ff = tool("ffmpeg")
     if ff:
         a += ["--ffmpeg-location", str(Path(ff).parent)]
-    deno = tool("deno") or Path(sys.executable).with_name("deno.exe" if WIN else "deno")
-    if Path(deno).exists():
-        a += ["--js-runtimes", f"deno:{deno}"]
+    a += js_runtime()
     proxy = next_proxy(s)
     if proxy:
         a += ["--proxy", proxy]
