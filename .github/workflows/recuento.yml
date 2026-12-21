@@ -1,0 +1,40 @@
+# Contador anónimo de equipos: crea la versión «recuento» y sus archivos. Atrapa descarga uno al mes (solo si la persona
+# acepta) y GitHub cuenta las descargas. Los archivos que ya existen no se tocan nunca: volver a subirlos pondría su cuenta a cero.
+name: Recuento de equipos
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/recuento.yml"]
+  schedule:
+    - cron: "17 3 5 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: recuento
+
+jobs:
+  archivos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Crear los archivos que falten (24 meses por delante)
+        run: |
+          set -euo pipefail
+          if ! gh release view recuento >/dev/null 2>&1; then
+            # Versión previa: ni la página de descargas ni el actualizador de Atrapa la toman por la última.
+            gh release create recuento --prerelease --latest=false --target "$GITHUB_SHA" --title "Contador anónimo (no es una versión)" \
+              --notes "Aquí no hay nada que instalar. Atrapa descarga uno de estos archivos una vez al mes, solo si aceptas, para contar en cuántos equipos se usa. No envía ningún dato tuyo."
+          fi
+          gh release view recuento --json assets --jq '.assets[].name' > hay.txt
+          { echo instalaciones.txt; for i in $(seq 0 23); do date -u -d "$(date -u +%Y-%m-01) +$i month" +activos-%Y-%m.txt; done; } > hacen_falta.txt
+          while read -r f; do
+            grep -qxF "$f" hay.txt && continue
+            echo "Contador anónimo de Atrapa. No contiene datos." > "$f"
+            gh release upload recuento "$f"
+          done < hacen_falta.txt

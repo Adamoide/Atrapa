@@ -1,7 +1,7 @@
 ; Instalador de Atrapa (Inno Setup 6). Lo compila GitHub Actions: .github/workflows/compilar.yml
 ; Espera la carpeta ..\build\Atrapa ya preparada (Python + librerías + ffmpeg + QuickJS + código).
 #ifndef AppVersion
-  #define AppVersion "2.8"
+  #define AppVersion "2.9"
 #endif
 
 [Setup]
@@ -33,6 +33,13 @@ CloseApplications=yes
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+; Lo último que se lee antes de instalar: que Atrapa puede contar equipos y que se puede decir que no.
+es.ReadyLabel2a=Haz clic en Instalar para continuar.%n%nLa primera vez que lo abras, Atrapa te preguntará si quieres contar este equipo de forma anónima. Si dices que no, no se cuenta. Se puede cambiar en Ajustes.
+en.ReadyLabel2a=Click Install to continue.%n%nThe first time you open it, Atrapa will ask whether to count this computer anonymously. If you say no, it is not counted. You can change this in Settings.
+es.ReadyLabel2b=Haz clic en Instalar para continuar.%n%nLa primera vez que lo abras, Atrapa te preguntará si quieres contar este equipo de forma anónima. Si dices que no, no se cuenta. Se puede cambiar en Ajustes.
+en.ReadyLabel2b=Click Install to continue.%n%nThe first time you open it, Atrapa will ask whether to count this computer anonymously. If you say no, it is not counted. You can change this in Settings.
 
 [CustomMessages]
 es.Escritorio=Crear un acceso directo en el escritorio
