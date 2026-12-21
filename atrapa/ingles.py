@@ -480,4 +480,12 @@ TEXTOS = {
     'El navegador integrado solo está disponible en Windows.': 'The built-in browser is only available on Windows.',
     'Falta el motor de Microsoft Edge WebView2, que el navegador necesita. Viene con Windows 10 y 11; si lo quitaste, instálalo desde la página de Microsoft y vuelve a abrir Atrapa.': "The Microsoft Edge WebView2 engine, which the browser needs, is missing. It comes with Windows 10 and 11; if you removed it, install it from Microsoft's page and reopen Atrapa.",
     'Abrir la página de Microsoft': "Open Microsoft's page",
+    'Contar este equipo': 'Count this computer',
+    '¿Contamos este equipo?': 'Shall we count this computer?',
+    'Así Adam puede saber en cuántos equipos se usa Atrapa. Es anónimo: no se envía tu nombre ni lo que descargas.': 'This tells Adam how many computers use Atrapa. It is anonymous: your name and your downloads are not sent.',
+    'Se cuenta una vez al empezar y una vez al mes, descargando un archivo mínimo de GitHub que solo suma uno. GitHub recibe la dirección IP, como en cualquier conexión; Adam solo ve el total. Puedes cambiarlo en Ajustes > Acerca de.': 'It is counted once at the start and once a month, by downloading a tiny file from GitHub that just adds one. GitHub receives the IP address, as with any connection; Adam only sees the total. You can change this in Settings > About.',
+    'No, gracias': 'No, thanks',
+    'Sí, contar': 'Yes, count it',
+    'Contar este equipo de forma anónima': 'Count this computer anonymously',
+    'Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa. No envía nada tuyo': 'Adds one a month to a counter on GitHub, so Adam knows how many computers use it. Nothing of yours is sent',
 }

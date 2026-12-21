@@ -7,7 +7,7 @@ from . import idioma
 from .idioma import tr, trf
 
 APP = "Atrapa"
-VERSION = "2.8"
+VERSION = "2.9"
 REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
 RUNTIME = 3                       # sube solo cuando cambian Python, Qt, ffmpeg o lo que hay en bin/: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
@@ -41,6 +41,8 @@ DEFAULTS = {
     "timeout": 30, "retries": 10, "chunk_mb": 0, "hw": True, "bg_audio": True, "updates": True, "skip_version": "",
     "engine": "duckduckgo", "adblock": True, "popblock": True, "detect": True, "https": True,
     "motor_auto": True, "motor_checked": 0.0, "idioma": "auto", "intro": True,
+    # Recuento anónimo (recuento.py): "" sin contestar, "si" o "no"; si ya se contó este equipo y el último mes contado
+    "recuento": "", "recuento_alta": False, "recuento_mes": "",
 }
 TEMPLATES = [(tr('Título'), "%(title).150B [%(id)s].%(ext)s"),
              (tr('Canal - Título'), "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),
@@ -48,7 +50,7 @@ TEMPLATES = [(tr('Título'), "%(title).150B [%(id)s].%(ext)s"),
 # Valores admitidos al leer ajustes guardados o importados.
 LIMITS = {"concurrent": (1, 8), "fragments": (1, 16), "limit_kb": (0, 999999), "quiet_kb": (50, 999999), "timeout": (5, 180),
           "retries": (0, 50), "chunk_mb": (0, 100), "follow_hours": (1, 168)}
-CHOICES = {"tema": ("claro", "oscuro"), "container": ("mp4", "mkv", "webm"), "audio_format": ("mp3", "m4a", "opus", "flac", "wav"),
+CHOICES = {"recuento": ("", "si", "no"), "tema": ("claro", "oscuro"), "container": ("mp4", "mkv", "webm"), "audio_format": ("mp3", "m4a", "opus", "flac", "wav"),
            "sponsorblock": ("no", "marcar", "quitar"), "cookies": ("no", "atrapa", "firefox", "edge", "chrome"),
            "engine": ("duckduckgo", "google", "bing", "brave"), "idioma": tuple(k for k, _n in idioma.LANGS), "template": tuple(t for _n, t in TEMPLATES)}
 
@@ -85,9 +87,11 @@ class Settings(dict):
 
     def replace_all(self, new):
         folder = self["folder"]
+        own = {k: self[k] for k in ("recuento", "recuento_alta", "recuento_mes")}   # son de este equipo: ni se importan ni se restablecen
         self.clear()
         self.update(json.loads(json.dumps(DEFAULTS)))
         self.update(clean(new))
+        self.update(own)
         self["folder"] = self["folder"] or folder
         self.put("folder", self["folder"])
 

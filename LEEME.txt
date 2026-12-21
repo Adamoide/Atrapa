@@ -1,4 +1,4 @@
-ATRAPA 2.8
+ATRAPA 2.9
 Desarrollador: Adam
 
 Abre Atrapa desde el icono del escritorio, pega un enlace y pulsa Descargar.
@@ -7,6 +7,9 @@ Tus descargas se guardan en Vídeos\Atrapa (se puede cambiar en Ajustes).
 ¿Un sitio ha dejado de funcionar? Ajustes > Acerca de > Actualizar.
 ¿No abre? Mira el archivo %APPDATA%\Atrapa\errores.log
 Para quitarlo: Ajustes > Acerca de > Desinstalar, o Configuración de Windows > Aplicaciones.
+
+La primera vez, Atrapa pregunta si quieres contar este equipo de forma anónima. Si dices que no, no se cuenta.
+Se cambia en Ajustes > Acerca de. Más detalles: https://github.com/aratio-nipido/Atrapa#privacidad
 
 Descarga solo contenido tuyo, libre o que tengas permiso para guardar.
 

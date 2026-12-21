@@ -6,6 +6,7 @@ from .popup import Popup, site_of
 from .browser import Browser
 from .settings import Goodbye, SettingsPage
 from .updater import Updater
+from .recuento import Recuento, preguntar
 
 
 SIDE_WIDE, SIDE_NARROW = 212, 68     # ancho de la barra lateral, normal y solo iconos
@@ -416,6 +417,7 @@ class Window(QMainWindow):
         self.updater = Updater(self)
         self.updater.said.connect(lambda t: self.pages["ajustes"].news.say(t))
         self.updater.found.connect(self.show_update)
+        self.recuento = Recuento(self)
         # La página de ajustes se rehace al importar ajustes: se busca la que esté viva en cada aviso.
         self.m.engine_busy.connect(lambda on: self.pages["ajustes"].engine_busy(on))
         self.m.engine_done.connect(lambda ok, manual: self.pages["ajustes"].engine_done(ok, manual))
@@ -711,6 +713,8 @@ def main():
         w.show()
     if updated:
         w.toast(tr('Atrapa actualizado'), trf('Ya tienes la versión {0}.', core.VERSION))
+    if visible:
+        QTimer.singleShot(4000, lambda: preguntar(w))   # con la animación del logo ya terminada
     import shutil
     QTimer.singleShot(20000, lambda: [shutil.rmtree(p, ignore_errors=True) for p in (core.ROOT / "atrapa.anterior", core.DATA / "actualizacion")])
     return app.exec()
