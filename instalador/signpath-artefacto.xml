@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configuración de artefacto para el proyecto Atrapa en SignPath (se pega en SignPath > Atrapa > Artifact configurations).
+     GitHub entrega el instalador dentro de un zip, por eso la raíz es <zip-file>. Solo se firma Instalar-Atrapa.exe. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Instalar-Atrapa.exe">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
