@@ -182,6 +182,42 @@ jobs:
           Move-Item -Force Atrapa-actualizacion.zip dist\
           Get-ChildItem dist | ForEach-Object { "{0,8:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name }
 
+      # Firma con SignPath Foundation (gratis para código abierto). Solo al publicar una versión y solo cuando
+      # SignPath esté configurado: variable SIGNPATH_ORGANIZATION_ID y secreto SIGNPATH_API_TOKEN en el repositorio.
+      # Mientras no lo estén, estos pasos se saltan y el instalador sale sin firmar, como hasta ahora.
+      # La configuración de artefacto que hay que poner en SignPath está en instalador/signpath-artefacto.xml.
+      - name: Subir el instalador sin firmar para SignPath
+        id: sin-firmar
+        if: github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: instalador-sin-firmar
+          path: dist\Instalar-Atrapa.exe
+          retention-days: 2
+
+      - name: Firmar el instalador con SignPath
+        if: github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Atrapa' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.sin-firmar.outputs.artifact-id }}
+          wait-for-completion: true
+          # La firma de versiones la aprueba Adam a mano en SignPath: hay una hora para hacerlo.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: firmado
+
+      - name: Comprobar la firma y usar el instalador firmado
+        if: github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature firmado\Instalar-Atrapa.exe
+          "Firma: $($sig.Status) - $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne "Valid") { Write-Error "El instalador devuelto por SignPath no tiene una firma válida"; exit 1 }
+          Move-Item -Force firmado\Instalar-Atrapa.exe dist\Instalar-Atrapa.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: Atrapa-windows
