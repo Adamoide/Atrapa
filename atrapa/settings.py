@@ -3,6 +3,7 @@ import platform
 from PySide6.QtCore import QSettings, QTime
 from .widgets import *
 from . import idioma
+from .informe import Opinar
 
 SECTIONS = [(tr('General'), "ajustes"), (tr('Descargas'), "bajar"), (tr('Archivos y carpetas'), "carpeta"), (tr('Reproductor'), "play"),
             (tr('Navegador'), "navegador"), (tr('Avanzado'), "wifi"), (tr('Acerca de'), "info")]
@@ -19,13 +20,13 @@ class Goodbye(QDialog):
         super().__init__(app)
         self.setWindowTitle(tr('Desinstalar Atrapa'))
         self.setMinimumWidth(540)
-        self.net, self.rep = QNetworkAccessManager(self), None
+        self.app, self.sending = app, False
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 22, 24, 20)
         v.setSpacing(12)
-        v.addWidget(label(tr('Sentimos que te vayas') if core.BUZON else tr('¿Desinstalar Atrapa?'), "h1"))
+        v.addWidget(label(tr('Sentimos que te vayas') if core.BUZON_ERRORES else tr('¿Desinstalar Atrapa?'), "h1"))
         self.send = None
-        if core.BUZON:
+        if core.BUZON_ERRORES:
             v.addWidget(label(tr('¿Cuál es el motivo? Tu respuesta nos ayuda a seguir mejorando el programa.'), None, True))
             self.reason = combo([(tr('Elige un motivo'), "")] + [(r, r) for r in self.REASONS])
             self.text = QPlainTextEdit(placeholderText=tr('Cuéntanos qué ha pasado o qué mejorarías (opcional)'))
@@ -33,7 +34,7 @@ class Goodbye(QDialog):
             self.text.setTabChangesFocus(True)
             v.addWidget(self.reason)
             v.addWidget(self.text)
-            v.addWidget(label(tr('Al enviar, el creador de Atrapa recibe el motivo, lo que escribas y la versión del programa, a través del servicio Formspree. No se envían tus descargas. No escribas contraseñas ni datos privados.'), "dim", True))
+            v.addWidget(label(tr('Al enviar, el creador de Atrapa recibe el motivo, lo que escribas y la versión del programa, en un buzón privado en Google. No se envían tus descargas. No escribas contraseñas ni datos privados.'), "dim", True))
             self.send = button(tr('Enviar y desinstalar'), self.submit, True)
             self.reason.currentIndexChanged.connect(self.sync)
             self.text.textChanged.connect(self.sync)
@@ -43,29 +44,24 @@ class Goodbye(QDialog):
         self.msg = label("", "bad", True)
         self.msg.hide()
         v.addWidget(self.msg)
-        self.skip = button(tr('Desinstalar sin enviar') if core.BUZON else tr('Desinstalar'), self.accept)
+        self.skip = button(tr('Desinstalar sin enviar') if core.BUZON_ERRORES else tr('Desinstalar'), self.accept)
         v.addLayout(row(None, button(tr('Cancelar'), self.reject), self.skip, *([self.send] if self.send else [])))
 
     def sync(self, *_):
-        self.send.setEnabled(not self.rep and bool(self.reason.currentData() or self.text.toPlainText().strip()))
+        self.send.setEnabled(not self.sending and bool(self.reason.currentData() or self.text.toPlainText().strip()))
 
     def submit(self):
-        rq = QNetworkRequest(QUrl("https://formspree.io/f/" + core.BUZON))
-        rq.setHeader(QNetworkRequest.ContentTypeHeader, "application/json")
-        rq.setRawHeader(b"Accept", b"application/json")
-        rq.setTransferTimeout(15000)
-        body = {"_subject": tr('Atrapa: motivo de desinstalación'), "motivo": self.reason.currentData() or tr('Sin elegir'),
-                "mensaje": self.text.toPlainText().strip()[:3000], "version": core.VERSION}
         self.msg.hide()
-        self.rep = self.net.post(rq, json.dumps(body, ensure_ascii=False).encode())
+        self.sending = True
         self.send.setText(tr('Enviando…'))
         self.sync()
-        self.rep.finished.connect(self.sent)
+        vivo = [True]
+        self.destroyed.connect(lambda *_: vivo.clear())
+        texto = ". ".join(x for x in (self.reason.currentData(), self.text.toPlainText().strip()) if x)[:600]
+        self.app.informe.envia({"tipo": "adios", "app": core.APP, "version": core.VERSION, "texto": texto}, lambda ok: vivo and self.sent(ok))
 
-    def sent(self):
-        ok = self.rep.error() == QNetworkReply.NoError
-        self.rep.deleteLater()
-        self.rep = None
+    def sent(self, ok):
+        self.sending = False
         if ok:
             return self.accept()
         self.send.setText(tr('Reintentar'))
@@ -338,6 +334,9 @@ class SettingsPage(Page):
         w.setAccessibleName(tr('Contar este equipo de forma anónima'))
         w.toggled.connect(lambda on: (self.s.put("recuento", "si" if on else "no"), app.recuento.check()))
         self.add(c, "info", tr('Contar este equipo de forma anónima'), tr('Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa. No envía nada tuyo'), w)
+        if core.BUZON_ERRORES:
+            self.switch(c, "informes", "info", tr('Avisar si algo falla'), tr('Te propone enviar el error a Adam. Ves lo que se envía y decides cada vez'))
+            self.add(c, "texto", tr('Dar tu opinión'), tr('Cuéntale a Adam qué te gusta y qué mejorarías'), button(tr('Opinar'), lambda: Opinar(app.informe, app).open()))
         self.add(c, "persona", tr('Desarrollador'), core.DEVELOPER)
         self.add(c, "texto", tr('Licencias'), tr('Componentes libres que usa el programa'), button(tr('Ver'), self.licenses))
         c = self.card(tr('Acerca de'), tr('Motor de descargas'))
