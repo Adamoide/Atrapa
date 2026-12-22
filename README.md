@@ -39,13 +39,13 @@ Atrapa no envía tu nombre, tus enlaces ni tus descargas. Solo se conecta a Inte
 - consulta GitHub para saber si hay una versión nueva de Atrapa (se puede desactivar en Ajustes);
 - actualiza su motor de descargas, yt-dlp, desde PyPI;
 - **solo si aceptas**, cuenta este equipo de forma anónima;
-- **solo si pulsas «Enviar a Adam»**, manda el informe de un error.
+- **solo si pulsas «Enviar a Adam»**, manda el informe de un error, tu opinión o el motivo por el que la desinstalas.
 
 **Cómo funciona el recuento.** La primera vez que se abre, Atrapa pregunta si quieres contar este equipo. Si dices que sí, descarga de [GitHub](https://github.com/aratio-nipido/Atrapa/releases/tag/recuento) un archivo mínimo una vez al empezar y otro una vez al mes. GitHub suma esas descargas y Adam solo ve el total. No hay ningún identificador, ni se envía nada sobre ti o tus descargas. Sirve para saber en cuántos equipos se usa Atrapa. Si dices que no, no se descarga nada, y puedes cambiarlo cuando quieras en **Ajustes > Acerca de**.
 
-**Cómo funcionan los informes de errores.** Cuando algo falla, Atrapa propone enviarle el error a Adam y enseña el texto exacto. Lleva la versión de Atrapa y de Windows, el mensaje del error, en qué parte del programa ha pasado, el sitio (por ejemplo, youtube.com, pero no el enlace) y lo que tú quieras escribir. No lleva tu nombre, tus enlaces ni tus archivos. Llega a un buzón privado de Adam en Google Apps Script, donde Adam lo borra al arreglar el fallo. Si no pulsas Enviar, no sale nada de tu equipo. Se puede quitar en **Ajustes > Acerca de**.
+**Cómo funcionan los informes de errores.** Cuando algo falla, Atrapa propone enviarle el error a Adam y enseña el texto exacto. Lleva la versión de Atrapa y de Windows, el mensaje del error, en qué parte del programa ha pasado, el sitio (por ejemplo, youtube.com, pero no el enlace) y lo que tú quieras escribir. No lleva tu nombre, tus enlaces ni tus archivos. Llega a un buzón privado de Adam en Google Apps Script, donde Adam lo borra al arreglar el fallo. Si no pulsas Enviar, no sale nada de tu equipo. Se puede quitar en **Ajustes > Acerca de**. Si das tu opinión o cuentas por qué desinstalas Atrapa, llega al mismo buzón solo lo que elijas y escribas, con la versión de Atrapa.
 
-Como en cualquier conexión, GitHub y PyPI reciben tu dirección IP y la tratan según sus políticas de privacidad ([GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [PyPI](https://policies.python.org/pypi.org/Privacy-Notice/)), y Google la recibe si envías un informe ([Google](https://policies.google.com/privacy)). Adam no la recibe.
+Como en cualquier conexión, GitHub y PyPI reciben tu dirección IP y la tratan según sus políticas de privacidad ([GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [PyPI](https://policies.python.org/pypi.org/Privacy-Notice/)), y Google la recibe si envías algo a Adam ([Google](https://policies.google.com/privacy)). Adam no la recibe.
 
 ### Code signing policy (English)
 

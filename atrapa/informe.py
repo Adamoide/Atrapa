@@ -158,3 +158,67 @@ class Aviso(QDialog):
         if self.nunca.isChecked():
             self.informe.app.s.put("informes", False)
         super().done(r)
+
+
+class Opinar(QDialog):
+    """Opinión para Adam: de una a cinco estrellas y, si se quiere, un texto. Nunca se abre sola."""
+    def __init__(self, informe, padre):
+        super().__init__(padre)
+        self.informe, self.nota = informe, 0
+        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.setWindowTitle(core.APP)
+        self.setFixedWidth(480)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 22, 24, 20)
+        v.setSpacing(12)
+        v.addWidget(label(tr('¿Qué te parece Atrapa?'), "h2", True))
+        self.estrellas = []
+        for i in range(1, 6):
+            b = button("☆", lambda i=i: self.pon(i))
+            b.setAccessibleName(tr('Una estrella') if i == 1 else trf('{0} estrellas', i))
+            b.setStyleSheet("font-size: 22px; padding: 4px 12px;")
+            b.setAutoDefault(False)
+            self.estrellas.append(b)
+        v.addLayout(row(*self.estrellas, None))
+        self.texto = QPlainTextEdit(placeholderText=tr('Qué te gusta, qué te falta o qué cambiarías (opcional)'))
+        self.texto.setAccessibleName(tr('Qué te gusta, qué te falta o qué cambiarías (opcional)'))
+        self.texto.setTabChangesFocus(True)
+        self.texto.setFixedHeight(110)
+        self.texto.textChanged.connect(self.mira)
+        v.addWidget(self.texto)
+        v.addWidget(label(tr('Adam recibe solo esto y la versión de Atrapa, en un buzón privado en Google. No escribas datos personales.'), "dim", True))
+        self.no, self.si = button(tr('Cancelar'), self.reject), button(tr('Enviar a Adam'), self.manda, True)
+        for b in (self.no, self.si):
+            b.setAutoDefault(False)
+        v.addLayout(row(None, self.no, self.si))
+        self.mira()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.setFixedHeight(self.layout().heightForWidth(self.width()))
+
+    def pon(self, n):
+        self.nota = n
+        for i, b in enumerate(self.estrellas):
+            b.setText("★" if i < n else "☆")
+        self.mira()
+
+    def mira(self):
+        self.si.setEnabled(bool(self.nota or self.texto.toPlainText().strip()))
+
+    def manda(self):
+        self.si.setEnabled(False)
+        self.si.setText(tr('Enviando…'))
+        vivo = [True]
+        self.destroyed.connect(lambda *_: vivo.clear())
+        self.informe.envia({"tipo": "opinion", "app": core.APP, "version": core.VERSION, "nota": self.nota, "texto": self.texto.toPlainText().strip()[:600]},
+                           lambda ok: vivo and self.enviado(ok))
+
+    def enviado(self, ok):
+        if ok:
+            self.no.hide()
+            self.si.setText(tr('Enviado. ¡Gracias!'))
+            return QTimer.singleShot(1500, self, self.accept)
+        self.si.setEnabled(True)
+        self.si.setText(tr('Reintentar'))
+        self.si.setToolTip(tr('No se ha podido enviar. Revisa la conexión a Internet.'))

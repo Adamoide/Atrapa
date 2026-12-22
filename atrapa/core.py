@@ -11,9 +11,7 @@ VERSION = "2.10"
 REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
 RUNTIME = 3                       # sube solo cuando cambian Python, Qt, ffmpeg o lo que hay en bin/: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
-# Código del formulario de Formspree que recibe las opiniones. Vacío: no se pregunta nada al desinstalar.
-BUZON = ""
-# Dirección del buzón de TallerAdam que recibe los informes de errores (informe.py). Vacía: no se pregunta nada.
+# Dirección del buzón de TallerAdam que recibe errores, opiniones y motivos de desinstalación (informe.py). Vacía: no se pregunta nada.
 BUZON_ERRORES = os.environ.get("ATRAPA_BUZON", "")
 WIN = sys.platform == "win32"
 ROOT = Path(__file__).resolve().parent.parent
