@@ -7,12 +7,14 @@ from . import idioma
 from .idioma import tr, trf
 
 APP = "Atrapa"
-VERSION = "2.9"
+VERSION = "2.10"
 REPO = "aratio-nipido/Atrapa"     # donde se publican las versiones
 RUNTIME = 3                       # sube solo cuando cambian Python, Qt, ffmpeg o lo que hay en bin/: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
 # Código del formulario de Formspree que recibe las opiniones. Vacío: no se pregunta nada al desinstalar.
 BUZON = ""
+# Dirección del buzón de TallerAdam que recibe los informes de errores (informe.py). Vacía: no se pregunta nada.
+BUZON_ERRORES = os.environ.get("ATRAPA_BUZON", "")
 WIN = sys.platform == "win32"
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "bin"
@@ -43,6 +45,7 @@ DEFAULTS = {
     "motor_auto": True, "motor_checked": 0.0, "idioma": "auto", "intro": True,
     # Recuento anónimo (recuento.py): "" sin contestar, "si" o "no"; si ya se contó este equipo y el último mes contado
     "recuento": "", "recuento_alta": False, "recuento_mes": "",
+    "informes": True,             # proponer el envío de un informe cuando algo falla (informe.py)
 }
 TEMPLATES = [(tr('Título'), "%(title).150B [%(id)s].%(ext)s"),
              (tr('Canal - Título'), "%(channel,uploader|Sin canal).60B - %(title).120B [%(id)s].%(ext)s"),
@@ -87,7 +90,7 @@ class Settings(dict):
 
     def replace_all(self, new):
         folder = self["folder"]
-        own = {k: self[k] for k in ("recuento", "recuento_alta", "recuento_mes")}   # son de este equipo: ni se importan ni se restablecen
+        own = {k: self[k] for k in ("recuento", "recuento_alta", "recuento_mes", "informes")}   # son de este equipo: ni se importan ni se restablecen
         self.clear()
         self.update(json.loads(json.dumps(DEFAULTS)))
         self.update(clean(new))
@@ -306,6 +309,24 @@ def friendly(err):
     return msg[:400]
 
 
+# Fallos que ya se explican solos y que Adam no puede arreglar: no se propone enviarlos.
+NORMAL = ("not a bot", "sign in", "login", "log in", "cookies", "drm", "unsupported url", "private video", "requested format is not available",
+          "not available", "unavailable", "removed", "getaddrinfo", "resolve", "timed out", "urlopen", "unable to connect", "no space left", "404")
+al_fallar = [None]                    # lo pone la ventana: función(línea, detalle)
+
+
+def avisa_fallo(que, err, url=""):
+    """Propone enviar un informe si el fallo parece de Atrapa o de su motor. De la descarga solo va el sitio, no el enlace."""
+    lines = [l.strip() for l in err.splitlines() if l.strip()]
+    line = next((l for l in reversed(lines) if "ERROR" in l), lines[-1] if lines else "")
+    if not al_fallar[0] or not line or any(k in line.lower() for k in NORMAL):
+        return
+    line = re.sub(r"^ERROR:\s*", "", line)
+    line = re.sub(r"^(\[[^\]]+\]\s*)?[\w-]+: ", r"\1", line)       # el código del vídeo
+    host = (urlparse(url).hostname or "").removeprefix("www.")
+    al_fallar[0](f"{que}: {line}", f"Sitio: {host}" if host else "")
+
+
 # ---------- órdenes de yt-dlp ----------
 _turn = [0]
 
@@ -429,6 +450,7 @@ class JsonJob(QObject):
     def __init__(self, args, parent=None, timeout=90):
         super().__init__(parent)
         self.cancelled = False
+        self.url = args[-1] if args else ""
         # Si el sitio no contesta, no se queda "Leyendo el enlace…" para siempre.
         self.clock = QTimer(self, singleShot=True, interval=timeout * 1000, timeout=self._late)
         self.clock.start()
@@ -453,6 +475,7 @@ class JsonJob(QObject):
                     raise ValueError
             except ValueError:
                 self.failed.emit(friendly(err))
+                avisa_fallo("Leer el enlace", err, self.url)
             else:
                 self.done.emit(data)
         self.deleteLater()
@@ -735,6 +758,8 @@ class Manager(QObject):
         else:
             self.set(i, "error", progress=st["pct"], error=friendly(st["err"]))
             self.finished.emit(i)
+            it = self.store.item(i)
+            avisa_fallo("Descarga", st["err"], it["url"] if it else "")
         self.pump()
 
     def requeue(self):
@@ -996,6 +1021,7 @@ class Converter(QObject):
             else:
                 ffmpeg_log(self.cur[1], self.err)
                 self.done.emit(row, "", ffmpeg_error(self.err))
+                avisa_fallo("Estudio", ffmpeg_error(self.err))
         self._next()
 
     def stop(self):

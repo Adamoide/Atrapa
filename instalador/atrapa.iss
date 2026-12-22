@@ -1,7 +1,7 @@
 ; Instalador de Atrapa (Inno Setup 6). Lo compila GitHub Actions: .github/workflows/compilar.yml
 ; Espera la carpeta ..\build\Atrapa ya preparada (Python + librerías + ffmpeg + QuickJS + código).
 #ifndef AppVersion
-  #define AppVersion "2.9"
+  #define AppVersion "2.10"
 #endif
 
 [Setup]

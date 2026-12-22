@@ -338,6 +338,8 @@ class SettingsPage(Page):
         w.setAccessibleName(tr('Contar este equipo de forma anónima'))
         w.toggled.connect(lambda on: (self.s.put("recuento", "si" if on else "no"), app.recuento.check()))
         self.add(c, "info", tr('Contar este equipo de forma anónima'), tr('Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa. No envía nada tuyo'), w)
+        if core.BUZON_ERRORES:
+            self.switch(c, "informes", "info", tr('Avisar si algo falla'), tr('Te propone enviar el error a Adam. Ves lo que se envía y decides cada vez'))
         self.add(c, "persona", tr('Desarrollador'), core.DEVELOPER)
         self.add(c, "texto", tr('Licencias'), tr('Componentes libres que usa el programa'), button(tr('Ver'), self.licenses))
         c = self.card(tr('Acerca de'), tr('Motor de descargas'))

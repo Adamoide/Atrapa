@@ -6,6 +6,7 @@ from .popup import Popup, site_of
 from .browser import Browser
 from .settings import Goodbye, SettingsPage
 from .updater import Updater
+from .informe import Informe
 from .recuento import Recuento, preguntar
 
 
@@ -418,6 +419,8 @@ class Window(QMainWindow):
         self.updater.said.connect(lambda t: self.pages["ajustes"].news.say(t))
         self.updater.found.connect(self.show_update)
         self.recuento = Recuento(self)
+        self.informe = Informe(self)
+        core.al_fallar[0] = self.informe.tecnico
         # La página de ajustes se rehace al importar ajustes: se busca la que esté viva en cada aviso.
         self.m.engine_busy.connect(lambda on: self.pages["ajustes"].engine_busy(on))
         self.m.engine_done.connect(lambda ok, manual: self.pages["ajustes"].engine_done(ok, manual))
@@ -705,6 +708,7 @@ def main():
         app.processEvents()
     w = Window()
     w.srv = srv
+    w.informe.escucha()
     srv.newConnection.connect(lambda: (srv.nextPendingConnection().deleteLater(), w.front()))
     if intro:
         intro.done.connect(lambda: w.isVisible() or w.show())

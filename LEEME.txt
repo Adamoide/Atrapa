@@ -1,4 +1,4 @@
-ATRAPA 2.9
+ATRAPA 2.10
 Desarrollador: Adam
 
 Abre Atrapa desde el icono del escritorio, pega un enlace y pulsa Descargar.
@@ -10,6 +10,8 @@ Para quitarlo: Ajustes > Acerca de > Desinstalar, o Configuración de Windows > 
 
 La primera vez, Atrapa pregunta si quieres contar este equipo de forma anónima. Si dices que no, no se cuenta.
 Se cambia en Ajustes > Acerca de. Más detalles: https://github.com/aratio-nipido/Atrapa#privacidad
+
+Si algo falla, Atrapa te propone enviar el error a Adam. Ves lo que se envía y decides tú.
 
 Descarga solo contenido tuyo, libre o que tengas permiso para guardar.
 
